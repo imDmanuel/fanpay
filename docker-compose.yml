@@ -1,0 +1,16 @@
+services: 
+  postgres-identity: 
+    image: postgres:16
+    container_name: postgres-identity
+    environment:
+      POSTGRES_DB: identity_db
+      POSTGRES_USER: fanpay
+      POSTGRES_PASSWORD: fanpay123
+    ports:
+      - "5432:5432"
+    volumes: 
+      - identity-pgdata:/var/lib/postgresql/data
+
+
+volumes: 
+  identity-pgdata:
