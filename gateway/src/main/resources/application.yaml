@@ -1,6 +1,12 @@
 server:
   port: 8080
 
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+
 spring:
   application:
     name: gateway
@@ -11,3 +17,25 @@ spring:
           uri: http://localhost:8081
           predicates:
             - Path=/api/v1/auth/**
+
+        - id: identity-test
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/v1/test
+
+  web:
+    resources:
+      add-mappings: false
+  devtools:
+    restart:
+      enabled: true
+  output:
+    ansi:
+      enabled: ALWAYS
+
+logging:
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%5p) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"
+
+jwt:
+  secret: ${JWT_SECRET}

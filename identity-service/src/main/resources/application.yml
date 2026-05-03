@@ -1,15 +1,25 @@
 server:
   port: 8081
 
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stack-trace: never
+    include-exception: false
+
 spring:
   application:
     name: identity-service
-  
+
   devtools:
     restart:
       enabled: true
       poll-interval: 2s
       quiet-period: 1s
+  output:
+    ansi:
+      enabled: ALWAYS
+
   datasource:
     url: jdbc:postgresql://localhost:5433/identity_db
     username: fanpay
@@ -28,3 +38,7 @@ jwt:
   secret: ${JWT_SECRET}
   access-token-expiry: 900000
   refresh-token-expiry: 604800000
+
+logging:
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%5p) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"
