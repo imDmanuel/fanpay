@@ -1,4 +1,4 @@
-package com.fanpay.wallet_service;
+package com.fanpay.wallet;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
