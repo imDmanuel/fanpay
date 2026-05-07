@@ -1,14 +1,11 @@
 package com.fanpay.wallet.core;
 
 import java.math.BigDecimal;
-import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fanpay.wallet.account.WalletAccount;
-import com.fanpay.wallet.account.WalletAccountRepository;
-import com.fanpay.wallet.account.dto.WalletAccountResponse;
 import com.fanpay.wallet.common.Currency;
 import com.fanpay.wallet.common.WalletStatus;
 import com.fanpay.wallet.core.dto.WalletResponse;
@@ -22,8 +19,7 @@ import lombok.RequiredArgsConstructor;
 public class WalletService {
 
     private final WalletRepository walletRepository;
-    @SuppressWarnings("unused")
-    private final WalletAccountRepository walletAccountRepository;
+    private final WalletMapper walletMapper;
 
     @Transactional
     public WalletResponse createWallet(String userId) {
@@ -37,15 +33,14 @@ public class WalletService {
                 .build();
 
         WalletAccount defaultWalletAccount = WalletAccount.builder()
-                .wallet(wallet)
                 .currency(Currency.USD)
                 .balance(BigDecimal.ZERO)
                 .build();
 
-        wallet.getAccounts().add(defaultWalletAccount);
+        wallet.addAccount(defaultWalletAccount);
 
         Wallet savedWallet = walletRepository.save(wallet);
-        return toResponse(savedWallet);
+        return walletMapper.toResponse(savedWallet);
     }
 
     @Transactional(readOnly = true)
@@ -53,27 +48,6 @@ public class WalletService {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException(userId));
 
-        return toResponse(wallet);
-    }
-
-    private WalletResponse toResponse(Wallet wallet) {
-        List<WalletAccountResponse> accounts = wallet.getAccounts().stream()
-                .map(this::toAccountResponse)
-                .toList();
-
-        return new WalletResponse(
-                wallet.getId(),
-                wallet.getUserId(),
-                wallet.getStatus(),
-                wallet.getCreatedAt(),
-                accounts);
-    }
-
-    private WalletAccountResponse toAccountResponse(WalletAccount walletAccount) {
-        return new WalletAccountResponse(
-                walletAccount.getId(),
-                walletAccount.getCurrency(),
-                walletAccount.getBalance(),
-                walletAccount.getCreatedAt());
+        return walletMapper.toResponse(wallet);
     }
 }

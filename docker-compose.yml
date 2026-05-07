@@ -1,5 +1,5 @@
-services: 
-  postgres-identity: 
+services:
+  postgres-identity:
     image: postgres:16
     container_name: postgres-identity
     environment:
@@ -8,9 +8,21 @@ services:
       POSTGRES_PASSWORD: fanpay123
     ports:
       - "5433:5432"
-    volumes: 
+    volumes:
       - identity-pgdata:/var/lib/postgresql/data
 
+  postgres-wallet:
+    image: postgres:16
+    container_name: postgres-wallet
+    environment:
+      POSTGRES_DB: wallet_db
+      POSTGRES_USER: fanpay
+      POSTGRES_PASSWORD: fanpay123
+    ports:
+      - "5434:5432"
+    volumes:
+      - wallet-pgdata:/var/lib/postgresql/data
 
-volumes: 
+volumes:
   identity-pgdata:
+  wallet-pgdata:

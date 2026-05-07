@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 public class WalletAccountService {
     private final WalletRepository walletRepository;
     private final WalletAccountRepository walletAccountRepository;
+    private final WalletAccountMapper walletAccountMapper;
 
     @Transactional
     public WalletAccountResponse createWalletAccount(String userId, Currency currency) {
@@ -37,7 +38,7 @@ public class WalletAccountService {
                 .build();
 
         WalletAccount savedWalletAccount = walletAccountRepository.save(walletAccount);
-        return toResponse(savedWalletAccount);
+        return walletAccountMapper.toResponse(savedWalletAccount);
     }
 
     @Transactional(readOnly = true)
@@ -48,14 +49,6 @@ public class WalletAccountService {
         WalletAccount walletAccount = walletAccountRepository.findByWalletIdAndCurrency(wallet.getId(), currency)
                 .orElseThrow(() -> new WalletAccountNotFoundException(userId, currency));
 
-        return toResponse(walletAccount);
-    }
-
-    private WalletAccountResponse toResponse(WalletAccount walletAccount) {
-        return new WalletAccountResponse(
-                walletAccount.getId(),
-                walletAccount.getCurrency(),
-                walletAccount.getBalance(),
-                walletAccount.getCreatedAt());
+        return walletAccountMapper.toResponse(walletAccount);
     }
 }

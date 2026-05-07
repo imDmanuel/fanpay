@@ -23,6 +23,11 @@ spring:
           predicates:
             - Path=/api/v1/test
 
+        - id: wallet-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/wallet/**
+
   web:
     resources:
       add-mappings: false

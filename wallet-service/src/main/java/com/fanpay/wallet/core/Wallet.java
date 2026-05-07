@@ -54,4 +54,9 @@ public class Wallet {
     @Builder.Default
     private List<WalletAccount> accounts = new ArrayList<>();
 
+    public void addAccount(WalletAccount account) {
+        accounts.add(account);
+        account.setWallet(this);
+    }
+
 }

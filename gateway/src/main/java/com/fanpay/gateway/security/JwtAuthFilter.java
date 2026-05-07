@@ -52,6 +52,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
         String userId = claims.getSubject();
         String role = claims.get("role", String.class);
 
+        boolean isAdminRoute = path.startsWith("/api/v1/admin");
+
+        if (isAdminRoute && !"ADMIN".equals(role)) {
+            return writeError(exchange, HttpStatus.FORBIDDEN, "Access denied: admin role required");
+        }
+
         ServerWebExchange mutatedExchange = exchange.mutate()
                 .request(r -> r.headers(headers -> {
                     headers.add("X-User-Id", userId);

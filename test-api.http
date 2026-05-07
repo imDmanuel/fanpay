@@ -1,7 +1,7 @@
 ### Variables
 @gateway = http://localhost:8080
 @identity = http://localhost:8081
-@email = test@example.com
+@email = test2@example.com
 @password = password123
 
 ### 1. Register a new user (Directly to Identity Service)
@@ -34,4 +34,13 @@ Authorization: Bearer {{accessToken}}
 
 ### 4. Test Protected Endpoint (Directly to Identity Service)
 GET {{gateway}}/api/v1/test
+Authorization: Bearer {{accessToken}}
+
+### 5. Get Wallet (Through Gateway)
+GET {{gateway}}/api/v1/wallet/balance
+Authorization: Bearer {{accessToken}}
+
+### 6. Test Admin Route (Through Gateway)
+### NOTE: Requires a token for a user with role ADMIN
+GET {{gateway}}/api/v1/admin/test
 Authorization: Bearer {{accessToken}}
