@@ -18,16 +18,16 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 public class JwtService {
     private final JwtProperties jwtProperties;
 
     public JwtService(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
-        System.out.println("JWT secret length = " + jwtProperties.secret().length());
-        System.out.println("JWT secret value = " + jwtProperties.secret());
-
+        log.info("JwtService initialized");
     }
 
     private SecretKey getSigningKey() {
@@ -36,6 +36,7 @@ public class JwtService {
     }
 
     public String generateAccessToken(User user) {
+        log.info("Generating access token for userId={}", user.getId());
         return Jwts.builder()
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
@@ -47,6 +48,7 @@ public class JwtService {
     }
 
     public String generateRefreshToken(User user) {
+        log.info("Generating refresh token for userId={}", user.getId());
         return Jwts.builder()
                 .subject(user.getId().toString())
                 .issuedAt(new Date())
@@ -68,6 +70,7 @@ public class JwtService {
             extractAllClaims(token);
             return true;
         } catch (JwtException e) {
+            log.info("JWT validation failed: {}", e.getMessage());
             return false;
         }
     }

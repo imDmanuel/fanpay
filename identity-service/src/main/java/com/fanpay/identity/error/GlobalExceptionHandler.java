@@ -14,8 +14,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.fanpay.identity.common.exceptions.BusinessException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
         private static final String SERVICE_NAME = "identity-service";
 
@@ -34,6 +36,7 @@ public class GlobalExceptionHandler {
                                 "Validation failed",
                                 request,
                                 fieldErrors);
+                log.info("Validation failed for path={} with {} field error(s)", request.getRequestURI(), fieldErrors.size());
 
                 return ResponseEntity.badRequest().body(body);
         }
@@ -46,6 +49,7 @@ public class GlobalExceptionHandler {
                                 HttpStatus.BAD_REQUEST,
                                 ex.getMessage(),
                                 request, List.of());
+                log.info("Missing request header for path={}: {}", request.getRequestURI(), ex.getHeaderName());
 
                 return ResponseEntity.badRequest().body(body);
         }
@@ -61,6 +65,8 @@ public class GlobalExceptionHandler {
                                 ex.getMessage() != null ? ex.getMessage() : "Request failed",
                                 request,
                                 List.of());
+                log.info("Business exception handled for path={} status={} message={}", request.getRequestURI(),
+                                status.value(), body.message());
 
                 return ResponseEntity.status(status).body(body);
         }
@@ -73,6 +79,7 @@ public class GlobalExceptionHandler {
                                 "An unexpected error occurred",
                                 request,
                                 List.of());
+                log.error("Unexpected exception handled for path={}", request.getRequestURI(), ex);
 
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
         }

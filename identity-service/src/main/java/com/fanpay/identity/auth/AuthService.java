@@ -16,9 +16,11 @@ import com.fanpay.identity.user.User;
 import com.fanpay.identity.user.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
     private final UserRepository userRepository;
@@ -27,7 +29,9 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
+        log.info("Registering user for email={}", request.getEmail());
         if (userRepository.existsByEmail(request.getEmail())) {
+            log.info("Registration rejected because email already exists: {}", request.getEmail());
             throw new EmailAlreadyRegisteredException(request.getEmail());
         }
 
@@ -43,6 +47,7 @@ public class AuthService {
         String refreshToken = jwtService.generateRefreshToken(user);
         user.setRefreshToken(jwtService.hashToken(refreshToken));
         userRepository.save(user);
+        log.info("User registered successfully with userId={}", user.getId());
 
         return new AuthResponse(accessToken, refreshToken);
 
@@ -50,6 +55,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
+        log.info("Authenticating user for email={}", request.getEmail());
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(InvalidCredentialsException::new);
 
@@ -61,13 +67,16 @@ public class AuthService {
         String refreshToken = jwtService.generateRefreshToken(user);
         user.setRefreshToken(jwtService.hashToken(refreshToken));
         userRepository.save(user);
+        log.info("User authenticated successfully for userId={}", user.getId());
 
         return new AuthResponse(accessToken, refreshToken);
     }
 
     @Transactional
     public AuthResponse refresh(String refreshToken) {
+        log.info("Refreshing access token");
         if (!jwtService.isTokenValid(refreshToken)) {
+            log.info("Refresh token rejected because it is invalid or expired");
             throw new InvalidRefreshTokenException();
         }
 
@@ -76,6 +85,7 @@ public class AuthService {
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
         if (!jwtService.hashToken(refreshToken).equals(user.getRefreshToken())) {
+            log.info("Refresh token reuse detected for userId={}", user.getId());
             throw new RefreshTokenReuseDetectedException();
         }
 
@@ -83,6 +93,7 @@ public class AuthService {
         String newRefreshToken = jwtService.generateRefreshToken(user);
         user.setRefreshToken(jwtService.hashToken(newRefreshToken));
         userRepository.save(user);
+        log.info("Token refresh completed for userId={}", user.getId());
 
         return new AuthResponse(newAccessToken, newRefreshToken);
     }
