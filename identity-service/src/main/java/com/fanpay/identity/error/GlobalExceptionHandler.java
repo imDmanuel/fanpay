@@ -10,7 +10,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.server.ResponseStatusException;
+
+import com.fanpay.identity.common.exceptions.BusinessException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -49,15 +50,15 @@ public class GlobalExceptionHandler {
                 return ResponseEntity.badRequest().body(body);
         }
 
-        @ExceptionHandler(ResponseStatusException.class)
-        public ResponseEntity<ApiError> handleResponseStatus(
-                        ResponseStatusException ex,
+        @ExceptionHandler(BusinessException.class)
+        public ResponseEntity<ApiError> handleBusiness(
+                        BusinessException ex,
                         HttpServletRequest request) {
-                HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+                HttpStatus status = ex.getStatus();
 
                 ApiError body = buildError(
                                 status,
-                                ex.getReason() != null ? ex.getReason() : "Request failed",
+                                ex.getMessage() != null ? ex.getMessage() : "Request failed",
                                 request,
                                 List.of());
 

@@ -2,11 +2,15 @@ package com.fanpay.identity.auth;
 
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.fanpay.identity.auth.exceptions.EmailAlreadyRegisteredException;
+import com.fanpay.identity.auth.exceptions.InvalidCredentialsException;
+import com.fanpay.identity.auth.exceptions.InvalidRefreshTokenException;
+import com.fanpay.identity.auth.exceptions.RefreshTokenReuseDetectedException;
+import com.fanpay.identity.auth.exceptions.UserNotFoundException;
 import com.fanpay.identity.token.JwtService;
 import com.fanpay.identity.user.User;
 import com.fanpay.identity.user.UserRepository;
@@ -21,9 +25,10 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
+    @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
+            throw new EmailAlreadyRegisteredException(request.getEmail());
         }
 
         User user = User.builder()
@@ -43,12 +48,13 @@ public class AuthService {
 
     }
 
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow((() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials")));
+                .orElseThrow(InvalidCredentialsException::new);
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            throw new InvalidCredentialsException();
         }
 
         String accessToken = jwtService.generateAccessToken(user);
@@ -59,17 +65,18 @@ public class AuthService {
         return new AuthResponse(accessToken, refreshToken);
     }
 
+    @Transactional
     public AuthResponse refresh(String refreshToken) {
         if (!jwtService.isTokenValid(refreshToken)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
+            throw new InvalidRefreshTokenException();
         }
 
         UUID userId = jwtService.extractUserId(refreshToken);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+                .orElseThrow(() -> new UserNotFoundException(userId));
 
         if (!jwtService.hashToken(refreshToken).equals(user.getRefreshToken())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token reuse detected");
+            throw new RefreshTokenReuseDetectedException();
         }
 
         String newAccessToken = jwtService.generateAccessToken(user);

@@ -17,6 +17,9 @@ public class JwtService {
 
     public JwtService(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
+        System.out.println("JWT secret length = " + jwtProperties.secret().length());
+        System.out.println("JWT secret value = " + jwtProperties.secret());
+
     }
 
     private SecretKey getSigningKey() {

@@ -11,6 +11,7 @@ import javax.crypto.SecretKey;
 
 import org.springframework.stereotype.Service;
 
+import com.fanpay.identity.token.exceptions.TokenHashingException;
 import com.fanpay.identity.user.User;
 
 import io.jsonwebtoken.Claims;
@@ -24,6 +25,9 @@ public class JwtService {
 
     public JwtService(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
+        System.out.println("JWT secret length = " + jwtProperties.secret().length());
+        System.out.println("JWT secret value = " + jwtProperties.secret());
+
     }
 
     private SecretKey getSigningKey() {
@@ -75,7 +79,7 @@ public class JwtService {
             return Base64.getEncoder().encodeToString(hash);
 
         } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256 algorithm not found", e);
+            throw new TokenHashingException(e);
         }
     }
 }
