@@ -38,7 +38,7 @@ public class WalletAccountService {
                 .balance(BigDecimal.ZERO)
                 .build();
 
-        WalletAccount savedWalletAccount = walletAccountRepository.save(walletAccount);
+        WalletAccount savedWalletAccount = walletAccountRepository.saveAndFlush(walletAccount);
         return walletAccountMapper.toResponse(savedWalletAccount);
     }
 

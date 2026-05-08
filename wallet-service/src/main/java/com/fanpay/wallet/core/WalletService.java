@@ -40,7 +40,7 @@ public class WalletService {
 
         wallet.addAccount(defaultWalletAccount);
 
-        Wallet savedWallet = walletRepository.save(wallet);
+        Wallet savedWallet = walletRepository.saveAndFlush(wallet);
         return walletMapper.toResponse(savedWallet);
     }
 

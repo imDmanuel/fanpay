@@ -25,27 +25,26 @@ import org.springframework.web.bind.annotation.RequestBody;
 @RequiredArgsConstructor
 public class WalletController {
 
-    private final WalletAccountService walletAccountService;
-    private final WalletService walletService;
+	private final WalletAccountService walletAccountService;
+	private final WalletService walletService;
 
-    @GetMapping
-    public ResponseEntity<WalletResponse> getUserWallet(@RequestHeader(name = "X-User-Id") UUID userId) {
-        return ResponseEntity.status(HttpStatus.OK)
-                .body(walletService.getUserWallet(userId));
-    }
+	@GetMapping
+	public ResponseEntity<WalletResponse> getUserWallet(@RequestHeader(name = "X-User-Id") UUID userId) {
+		return ResponseEntity.status(HttpStatus.OK)
+				.body(walletService.getUserWallet(userId));
+	}
 
-    @PostMapping("/accounts")
-    public ResponseEntity<WalletAccountResponse> createWalletAccount(@RequestHeader("X-User-Id") UUID userId,
-            @Valid @RequestBody WalletAccountRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(walletAccountService
-                        .createWalletAccount(userId, request.currency()));
-    }
+	@PostMapping("/accounts")
+	public ResponseEntity<WalletAccountResponse> createWalletAccount(@RequestHeader("X-User-Id") UUID userId,
+			@Valid @RequestBody WalletAccountRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(walletAccountService
+						.createWalletAccount(userId, request.currency()));
+	}
 
-    @PostMapping
-    public ResponseEntity<WalletResponse> createWallet(@RequestHeader("X-User-Id") UUID userId) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
+	@PostMapping
+	public ResponseEntity<WalletResponse> createWallet(@RequestHeader("X-User-Id") UUID userId) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
 
-    }
-
+	}
 }

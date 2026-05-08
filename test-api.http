@@ -2,7 +2,7 @@
 @gateway = http://localhost:8080
 @identity = http://localhost:8081
 @wallet = http://localhost:8082
-@email = test2@example.com
+@email = test3@example.com
 @password = password123
 
 ### 1. Register a new user (Directly to Identity Service)
