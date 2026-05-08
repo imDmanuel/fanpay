@@ -1,0 +1,45 @@
+package com.fanpay.wallet.core;
+
+import com.fanpay.wallet.account.WalletAccountService;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.fanpay.wallet.account.dto.WalletAccountRequest;
+import com.fanpay.wallet.account.dto.WalletAccountResponse;
+import com.fanpay.wallet.core.dto.WalletResponse;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@RestController
+@RequestMapping("/api/v1/wallet")
+@RequiredArgsConstructor
+public class WalletController {
+
+    private final WalletAccountService walletAccountService;
+    private final WalletService walletService;
+
+    @GetMapping
+    public ResponseEntity<WalletResponse> getUserWallet(@RequestHeader(name = "X-User-Id") UUID userId) {
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(walletService.getUserWallet(userId));
+    }
+
+    @PostMapping("/accounts")
+    public ResponseEntity<WalletAccountResponse> createWalletAccount(@RequestHeader("X-User-Id") UUID userId,
+            @Valid @RequestBody WalletAccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(walletAccountService
+                        .createWalletAccount(userId, request.currency()));
+    }
+
+}

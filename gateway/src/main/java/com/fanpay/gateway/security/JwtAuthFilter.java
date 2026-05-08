@@ -49,7 +49,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         Claims claims = jwtService.extractAllClaims(token);
 
-        String userId = claims.getSubject();
+        UUID userId = UUID.fromString(claims.getSubject());
         String role = claims.get("role", String.class);
 
         boolean isAdminRoute = path.startsWith("/api/v1/admin");
@@ -60,7 +60,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
 
         ServerWebExchange mutatedExchange = exchange.mutate()
                 .request(r -> r.headers(headers -> {
-                    headers.add("X-User-Id", userId);
+                    headers.add("X-User-Id", userId.toString());
                     headers.add("X-User-Role", role);
                 }))
                 .build();

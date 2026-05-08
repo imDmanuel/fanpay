@@ -1,6 +1,7 @@
 package com.fanpay.wallet.account;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +24,7 @@ public class WalletAccountService {
     private final WalletAccountMapper walletAccountMapper;
 
     @Transactional
-    public WalletAccountResponse createWalletAccount(String userId, Currency currency) {
+    public WalletAccountResponse createWalletAccount(UUID userId, Currency currency) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException(userId));
 
@@ -42,7 +43,7 @@ public class WalletAccountService {
     }
 
     @Transactional(readOnly = true)
-    public WalletAccountResponse getWalletAccount(String userId, Currency currency) {
+    public WalletAccountResponse getWalletAccount(UUID userId, Currency currency) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException(userId));
 

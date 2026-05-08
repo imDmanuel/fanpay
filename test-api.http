@@ -1,6 +1,7 @@
 ### Variables
 @gateway = http://localhost:8080
 @identity = http://localhost:8081
+@wallet = http://localhost:8082
 @email = test2@example.com
 @password = password123
 
@@ -26,21 +27,55 @@ Content-Type: application/json
 
 ### Capture the Access Token from Login
 @accessToken = {{login.response.body.accessToken}}
+@refreshToken = {{login.response.body.refreshToken}}
 
 ### 3. Test Protected Endpoint (Through Gateway)
-### NOTE: This will 404 until you add the route to gateway application.yaml
 GET {{gateway}}/api/v1/test
 Authorization: Bearer {{accessToken}}
 
-### 4. Test Protected Endpoint (Directly to Identity Service)
-GET {{gateway}}/api/v1/test
+### 4. Refresh Access Token (Through Gateway)
+POST {{gateway}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### 5. Test Protected Endpoint (Directly to Identity Service)
+### NOTE: Add the propagated headers manually when bypassing the gateway
+GET {{identity}}/api/v1/test
+Authorization: Bearer {{accessToken}}
+X-User-Id: 00000000-0000-0000-0000-000000000001
+X-User-Role: USER
+
+### 6. Get Wallet (Through Gateway)
+GET {{gateway}}/api/v1/wallet
 Authorization: Bearer {{accessToken}}
 
-### 5. Get Wallet (Through Gateway)
-GET {{gateway}}/api/v1/wallet/balance
+### 7. Create Wallet Account (Through Gateway)
+POST {{gateway}}/api/v1/wallet/accounts
 Authorization: Bearer {{accessToken}}
+Content-Type: application/json
 
-### 6. Test Admin Route (Through Gateway)
+{
+  "currency": "NGN"
+}
+
+### 8. Get Wallet (Directly to Wallet Service)
+### NOTE: Add the propagated user header manually when bypassing the gateway
+GET {{wallet}}/api/v1/wallet
+X-User-Id: 00000000-0000-0000-0000-000000000001
+
+### 9. Create Wallet Account (Directly to Wallet Service)
+POST {{wallet}}/api/v1/wallet/accounts
+Content-Type: application/json
+X-User-Id: 00000000-0000-0000-0000-000000000001
+
+{
+  "currency": "EUR"
+}
+
+### 10. Test Admin Route (Through Gateway)
 ### NOTE: Requires a token for a user with role ADMIN
 GET {{gateway}}/api/v1/admin/test
 Authorization: Bearer {{accessToken}}
