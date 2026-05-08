@@ -73,6 +73,7 @@
         <module>identity-service</module>
         <module>gateway</module>
         <module>wallet-service</module>
+        <module>transaction-service</module>
     </modules>
 
 </project>

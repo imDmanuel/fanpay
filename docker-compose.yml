@@ -23,6 +23,19 @@ services:
     volumes:
       - wallet-pgdata:/var/lib/postgresql/data
 
+  postgres-transaction:
+    image: postgres:16
+    container_name: postgres-transaction
+    environment:
+      POSTGRES_DB: transaction_db
+      POSTGRES_USER: fanpay
+      POSTGRES_PASSWORD: fanpay123
+    ports:
+      - "5435:5432"
+    volumes:
+      - transaction-pgdata:/var/lib/postgresql/data
+
 volumes:
   identity-pgdata:
   wallet-pgdata:
+  transaction-pgdata:
