@@ -18,10 +18,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class JwtAuthFilter implements GlobalFilter, Ordered {
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
@@ -29,52 +31,69 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 
         String path = exchange.getRequest().getURI().getPath();
+        log.info("Processing gateway request path={}", path);
+
+        String requestId = exchange.getRequest().getId();
+        if (requestId == null || requestId.isBlank()) {
+            requestId = UUID.randomUUID().toString();
+        }
+
+        final String finalRequestId = requestId;
+
+        ServerWebExchange mutatedExchange = exchange.mutate().request(r -> r.headers(headers -> {
+            headers.add("X-Request-Id", finalRequestId);
+        })).build();
 
         // Skip public endpoints
         if (path.startsWith("/api/v1/auth")) {
-            return chain.filter(exchange);
+            log.info("Skipping JWT authentication for public path={}", path);
+
+            return chain.filter(mutatedExchange);
         }
 
         String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return writeError(exchange, HttpStatus.UNAUTHORIZED, "Missing or invalid Authorization header");
+            log.info("Rejecting request due to missing or invalid Authorization header for path={}", path);
+            return writeError(mutatedExchange, HttpStatus.UNAUTHORIZED, "Missing or invalid Authorization header",
+                    requestId);
         }
 
         String token = authHeader.substring(7);
 
         if (!jwtService.isTokenValid(token)) {
-            return writeError(exchange, HttpStatus.UNAUTHORIZED, "Invalid or expired token");
+            log.info("Rejecting request due to invalid or expired token for path={}", path);
+            return writeError(mutatedExchange, HttpStatus.UNAUTHORIZED, "Invalid or expired token", requestId);
         }
 
         Claims claims = jwtService.extractAllClaims(token);
 
-        UUID userId = UUID.fromString(claims.getSubject());
+        String userId = claims.getSubject();
         String role = claims.get("role", String.class);
 
         boolean isAdminRoute = path.startsWith("/api/v1/admin");
 
         if (isAdminRoute && !"ADMIN".equals(role)) {
-            return writeError(exchange, HttpStatus.FORBIDDEN, "Access denied: admin role required");
+            log.info("Rejecting admin route access for userId={} path={}", userId, path);
+            return writeError(mutatedExchange, HttpStatus.FORBIDDEN, "Access denied: admin role required", requestId);
         }
 
-        ServerWebExchange mutatedExchange = exchange.mutate()
+        ServerWebExchange authenticatedExchange = mutatedExchange.mutate()
                 .request(r -> r.headers(headers -> {
-                    headers.add("X-User-Id", userId.toString());
+                    headers.add("X-User-Id", userId);
                     headers.add("X-User-Role", role);
                 }))
                 .build();
 
-        return chain.filter(mutatedExchange);
+        log.info("Gateway authentication succeeded for userId={} role={} path={}", userId, role, path);
+
+        return chain.filter(authenticatedExchange);
     }
 
-    private Mono<Void> writeError(ServerWebExchange exchange, HttpStatus status, String message) {
+    private Mono<Void> writeError(ServerWebExchange exchange, HttpStatus status, String message, String requestId) {
         try {
-            String requestId = exchange.getRequest().getId();
-
-            if (requestId == null || requestId.isBlank()) {
-                requestId = UUID.randomUUID().toString();
-            }
+            log.info("Writing gateway error response status={} path={} message={}", status.value(),
+                    exchange.getRequest().getPath().value(), message);
 
             GatewayApiError body = new GatewayApiError(
                     Instant.now(),
@@ -97,6 +116,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return exchange.getResponse().writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
 
         } catch (Exception e) {
+            log.error("Failed to write gateway error response for path={}", exchange.getRequest().getPath().value(), e);
             exchange.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
             byte[] fallback = "{\"status\":500,\"error\":\"Internal Server Error\",\"message\":\"Failed to write error response\"}"
                     .getBytes(StandardCharsets.UTF_8);
