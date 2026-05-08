@@ -42,4 +42,10 @@ public class WalletController {
                         .createWalletAccount(userId, request.currency()));
     }
 
+    @PostMapping
+    public ResponseEntity<WalletResponse> createWallet(@RequestHeader("X-User-Id") UUID userId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
+
+    }
+
 }

@@ -1,5 +1,7 @@
 package com.fanpay.wallet.core.exceptions;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 
 import com.fanpay.wallet.common.exceptions.BusinessException;
