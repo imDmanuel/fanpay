@@ -5,16 +5,17 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-import org.springframework.transaction.TransactionStatus;
 
 import com.fanpay.transaction.common.Currency;
+import com.fanpay.transaction.common.TransactionStatus;
 import com.fanpay.transaction.common.TransactionType;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -26,7 +27,7 @@ import lombok.Setter;
 
 @Entity
 @Table(name = "transactions", uniqueConstraints = {
-		@UniqueConstraint(columnNames = { "idempotencyKey" })
+		@UniqueConstraint(columnNames = { "idempotency_key" })
 })
 @NoArgsConstructor
 @AllArgsConstructor
@@ -35,8 +36,8 @@ import lombok.Setter;
 @Setter
 public class Transaction {
 
-	@UuidGenerator
 	@Id
+	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
 	@Column(nullable = false)
