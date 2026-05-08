@@ -20,9 +20,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import lombok.extern.slf4j.Slf4j;
+
 @RestController
 @RequestMapping("/api/v1/wallet")
 @RequiredArgsConstructor
+@Slf4j
 public class WalletController {
 
 	private final WalletAccountService walletAccountService;
@@ -30,6 +33,7 @@ public class WalletController {
 
 	@GetMapping
 	public ResponseEntity<WalletResponse> getUserWallet(@RequestHeader(name = "X-User-Id") UUID userId) {
+		log.info("Received get wallet request for userId={}", userId);
 		return ResponseEntity.status(HttpStatus.OK)
 				.body(walletService.getUserWallet(userId));
 	}
@@ -37,6 +41,7 @@ public class WalletController {
 	@PostMapping("/accounts")
 	public ResponseEntity<WalletAccountResponse> createWalletAccount(@RequestHeader("X-User-Id") UUID userId,
 			@Valid @RequestBody WalletAccountRequest request) {
+		log.info("Received create wallet account request for userId={} currency={}", userId, request.currency());
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(walletAccountService
 						.createWalletAccount(userId, request.currency()));
@@ -44,6 +49,7 @@ public class WalletController {
 
 	@PostMapping
 	public ResponseEntity<WalletResponse> createWallet(@RequestHeader("X-User-Id") UUID userId) {
+		log.info("Received create wallet request for userId={}", userId);
 		return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
 
 	}
