@@ -1,89 +1,146 @@
 ### Variables
 @gateway = http://localhost:8080
-@identity = http://localhost:8081
-@wallet = http://localhost:8082
-@email = test3@example.com
+@senderEmail = test3@example.com
+@receiverEmail = test4@example.com
 @password = password123
 
-### 1. Register a new user (Directly to Identity Service)
+### 1. Register Sender (Through Gateway)
 POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
 {
-  "fullName": "Test User",
-  "email": "{{email}}",
+  "fullName": "Sender User",
+  "email": "{{senderEmail}}",
   "password": "{{password}}"
 }
 
-### 2. Login (Through Gateway)
-# @name login
+### 2. Login Sender (Through Gateway)
+# @name loginSender
 POST {{gateway}}/api/v1/auth/login
 Content-Type: application/json
 
 {
-  "email": "{{email}}",
+  "email": "{{senderEmail}}",
   "password": "{{password}}"
 }
 
-### Capture the Access Token from Login
-@accessToken = {{login.response.body.accessToken}}
-@refreshToken = {{login.response.body.refreshToken}}
+### Capture Sender Tokens
+@senderAccessToken = {{loginSender.response.body.accessToken}}
+@senderRefreshToken = {{loginSender.response.body.refreshToken}}
 
-### 3. Test Protected Endpoint (Through Gateway)
+### 3. Resolve Sender User Id (Through Gateway)
+# @name senderProfile
 GET {{gateway}}/api/v1/test
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{senderAccessToken}}
 
-### 4. Refresh Access Token (Through Gateway)
+### Capture Sender User Id
+@senderUserId = {{senderProfile.response.body.userId}}
+
+### 4. Refresh Sender Access Token (Through Gateway)
 POST {{gateway}}/api/v1/auth/refresh
+X-Refresh-Token: {{senderRefreshToken}}
+
+### 5. Register Receiver (Through Gateway)
+POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
 {
-  "refreshToken": "{{refreshToken}}"
+  "fullName": "Receiver User",
+  "email": "{{receiverEmail}}",
+  "password": "{{password}}"
 }
 
-### 5. Test Protected Endpoint (Directly to Identity Service)
-### NOTE: Add the propagated headers manually when bypassing the gateway
-GET {{identity}}/api/v1/test
-Authorization: Bearer {{accessToken}}
-X-User-Id: 00000000-0000-0000-0000-000000000001
-X-User-Role: USER
+### 6. Login Receiver (Through Gateway)
+# @name loginReceiver
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
 
-### 6. Create Wallet (Through Gateway)
+{
+  "email": "{{receiverEmail}}",
+  "password": "{{password}}"
+}
+
+### Capture Receiver Tokens
+@receiverAccessToken = {{loginReceiver.response.body.accessToken}}
+@receiverRefreshToken = {{loginReceiver.response.body.refreshToken}}
+
+### 7. Resolve Receiver User Id (Through Gateway)
+# @name receiverProfile
+GET {{gateway}}/api/v1/test
+Authorization: Bearer {{receiverAccessToken}}
+
+### Capture Receiver User Id
+@receiverUserId = {{receiverProfile.response.body.userId}}
+
+### 8. Create Sender Wallet (Through Gateway)
 POST {{gateway}}/api/v1/wallet
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{senderAccessToken}}
 
-### 7. Get Wallet (Through Gateway)
+### 9. Get Sender Wallet (Through Gateway)
 GET {{gateway}}/api/v1/wallet
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{senderAccessToken}}
 
-### 8. Create Wallet Account (Through Gateway)
+### 10. Create Sender Wallet Account (Through Gateway)
+# @name createSenderWalletAccount
 POST {{gateway}}/api/v1/wallet/accounts
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
 {
   "currency": "NGN"
 }
 
-### 9. Create Wallet (Directly to Wallet Service)
-POST {{wallet}}/api/v1/wallet
-X-User-Id: 00000000-0000-0000-0000-000000000001
+### 11. Create Receiver Wallet (Through Gateway)
+POST {{gateway}}/api/v1/wallet
+Authorization: Bearer {{receiverAccessToken}}
 
-### 10. Get Wallet (Directly to Wallet Service)
-### NOTE: Add the propagated user header manually when bypassing the gateway
-GET {{wallet}}/api/v1/wallet
-X-User-Id: 00000000-0000-0000-0000-000000000001
+### 12. Get Receiver Wallet (Through Gateway)
+GET {{gateway}}/api/v1/wallet
+Authorization: Bearer {{receiverAccessToken}}
 
-### 11. Create Wallet Account (Directly to Wallet Service)
-POST {{wallet}}/api/v1/wallet/accounts
+### 13. Create Receiver Wallet Account (Through Gateway)
+# @name createReceiverWalletAccount
+POST {{gateway}}/api/v1/wallet/accounts
+Authorization: Bearer {{receiverAccessToken}}
 Content-Type: application/json
-X-User-Id: 00000000-0000-0000-0000-000000000001
 
 {
-  "currency": "EUR"
+  "currency": "NGN"
 }
 
-### 12. Test Admin Route (Through Gateway)
-### NOTE: Requires a token for a user with role ADMIN
+### Capture Wallet Account Ids
+@senderAccountId = {{createSenderWalletAccount.response.body.id}}
+@receiverAccountId = {{createReceiverWalletAccount.response.body.id}}
+
+### 14. Create Transaction (Through Gateway)
+### NOTE: Sender must already have sufficient balance, and receiver must already have a wallet account in the same currency.
+# @name createTransaction
+POST {{gateway}}/api/v1/transactions
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "receiverUserId": "{{receiverUserId}}",
+  "currency": "NGN",
+  "amount": 1500,
+  "idempotencyKey": "gateway-transfer-001",
+  "description": "Gateway transfer test"
+}
+
+### 15. List Sender Transactions (Through Gateway)
+GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
+Authorization: Bearer {{senderAccessToken}}
+
+### 16. Get Transaction By Id (Through Gateway)
+@transactionId = {{createTransaction.response.body.id}}
+GET {{gateway}}/api/v1/transactions/{{transactionId}}
+Authorization: Bearer {{senderAccessToken}}
+
+### 17. List Receiver Transactions (Through Gateway)
+GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
+Authorization: Bearer {{receiverAccessToken}}
+
+### 18. Test Admin Route (Through Gateway)
+### NOTE: Requires a token for a user with role ADMIN.
 GET {{gateway}}/api/v1/admin/test
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{senderAccessToken}}
