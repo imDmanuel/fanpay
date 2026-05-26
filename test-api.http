@@ -24,17 +24,19 @@ Content-Type: application/json
   "password": "{{password}}"
 }
 
-### Capture Sender Tokens
-@senderAccessToken = {{loginSender.response.body.accessToken}}
-@senderRefreshToken = {{loginSender.response.body.refreshToken}}
+> {%
+  client.global.set("senderAccessToken", response.body.accessToken);
+  client.global.set("senderRefreshToken", response.body.refreshToken);
+%}
 
 ### 3. Resolve Sender User Id (Through Gateway)
 # @name senderProfile
 GET {{gateway}}/api/v1/test
 Authorization: Bearer {{senderAccessToken}}
 
-### Capture Sender User Id
-@senderUserId = {{senderProfile.response.body.userId}}
+> {%
+  client.global.set("senderUserId", response.body.userId);
+%}
 
 ### 4. Refresh Sender Access Token (Through Gateway)
 POST {{gateway}}/api/v1/auth/refresh
@@ -60,17 +62,19 @@ Content-Type: application/json
   "password": "{{password}}"
 }
 
-### Capture Receiver Tokens
-@receiverAccessToken = {{loginReceiver.response.body.accessToken}}
-@receiverRefreshToken = {{loginReceiver.response.body.refreshToken}}
+> {%
+  client.global.set("receiverAccessToken", response.body.accessToken);
+  client.global.set("receiverRefreshToken", response.body.refreshToken);
+%}
 
 ### 7. Resolve Receiver User Id (Through Gateway)
 # @name receiverProfile
 GET {{gateway}}/api/v1/test
 Authorization: Bearer {{receiverAccessToken}}
 
-### Capture Receiver User Id
-@receiverUserId = {{receiverProfile.response.body.userId}}
+> {%
+  client.global.set("receiverUserId", response.body.userId);
+%}
 
 ### 8. Create Sender Wallet (Through Gateway)
 POST {{gateway}}/api/v1/wallet
@@ -90,6 +94,10 @@ Content-Type: application/json
   "currency": "NGN"
 }
 
+> {%
+  client.global.set("senderAccountId", response.body.id);
+%}
+
 ### 11. Create Receiver Wallet (Through Gateway)
 POST {{gateway}}/api/v1/wallet
 Authorization: Bearer {{receiverAccessToken}}
@@ -108,9 +116,9 @@ Content-Type: application/json
   "currency": "NGN"
 }
 
-### Capture Wallet Account Ids
-@senderAccountId = {{createSenderWalletAccount.response.body.id}}
-@receiverAccountId = {{createReceiverWalletAccount.response.body.id}}
+> {%
+  client.global.set("receiverAccountId", response.body.id);
+%}
 
 ### 14. Create Transaction (Through Gateway)
 ### NOTE: Sender must already have sufficient balance, and receiver must already have a wallet account in the same currency.
@@ -122,17 +130,20 @@ Content-Type: application/json
 {
   "receiverUserId": "{{receiverUserId}}",
   "currency": "NGN",
-  "amount": 1500,
-  "idempotencyKey": "gateway-transfer-001",
+  "amount": 100,
+  "idempotencyKey": "gateway-transfer-004",
   "description": "Gateway transfer test"
 }
+
+> {%
+  client.global.set("transactionId", response.body.id);
+%}
 
 ### 15. List Sender Transactions (Through Gateway)
 GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
 Authorization: Bearer {{senderAccessToken}}
 
 ### 16. Get Transaction By Id (Through Gateway)
-@transactionId = {{createTransaction.response.body.id}}
 GET {{gateway}}/api/v1/transactions/{{transactionId}}
 Authorization: Bearer {{senderAccessToken}}
 
@@ -144,3 +155,115 @@ Authorization: Bearer {{receiverAccessToken}}
 ### NOTE: Requires a token for a user with role ADMIN.
 GET {{gateway}}/api/v1/admin/test
 Authorization: Bearer {{senderAccessToken}}
+
+### ── DEPOSIT ──────────────────────────────────────────────────────────────────
+
+### 19. Deposit into Sender Account (Through Gateway)
+# @name depositSender
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 5000.00,
+  "idempotencyKey": "deposit-sender-001"
+}
+
+> {%
+  client.global.set("senderDepositTxId", response.body.id);
+%}
+
+### 20. Deposit into Receiver Account (Through Gateway)
+# @name depositReceiver
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{receiverAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 2000.00,
+  "idempotencyKey": "deposit-receiver-001"
+}
+
+> {%
+  client.global.set("receiverDepositTxId", response.body.id);
+%}
+
+### 21. Get Sender Deposit Transaction By Id (Through Gateway)
+GET {{gateway}}/api/v1/transactions/{{senderDepositTxId}}
+Authorization: Bearer {{senderAccessToken}}
+
+### 22. Replay Same Deposit (Idempotency Check — Should Return Same Transaction)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 5000.00,
+  "idempotencyKey": "deposit-sender-001"
+}
+
+### 23. Deposit with Different Currency (USD)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "USD",
+  "amount": 100.00,
+  "idempotencyKey": "deposit-sender-usd-001"
+}
+
+### 24. Deposit — Invalid: Zero Amount (Should Return 400)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 0,
+  "idempotencyKey": "deposit-sender-bad-001"
+}
+
+### 25. Deposit — Invalid: Negative Amount (Should Return 400)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": -500,
+  "idempotencyKey": "deposit-sender-bad-002"
+}
+
+### 26. Deposit — Invalid: Missing idempotencyKey (Should Return 400)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 1000.00
+}
+
+### 27. Deposit — Invalid: Missing currency (Should Return 400)
+POST {{gateway}}/api/v1/transactions/deposit
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "amount": 1000.00,
+  "idempotencyKey": "deposit-sender-bad-003"
+}
+
+### 28. Deposit — Unauthenticated (Should Return 401)
+POST {{gateway}}/api/v1/transactions/deposit
+Content-Type: application/json
+
+{
+  "currency": "NGN",
+  "amount": 1000.00,
+  "idempotencyKey": "deposit-unauth-001"
+}

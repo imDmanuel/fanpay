@@ -11,4 +11,8 @@ public class WalletAccountNotFoundException extends BusinessException {
     public WalletAccountNotFoundException(UUID userId, Currency currency) {
         super(currency + " account not found for userId: " + userId, HttpStatus.NOT_FOUND);
     }
+
+    public WalletAccountNotFoundException(UUID accountId) {
+        super("Account with ID=" + accountId + " not found", HttpStatus.NOT_FOUND);
+    }
 }

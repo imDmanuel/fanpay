@@ -1,0 +1,20 @@
+{
+  "folders": [
+	{
+		"path": "."
+	},
+	{
+		"path": "identity-service"
+	},
+	{
+		"path": "gateway"
+	},
+	{
+		"path": "wallet-service"
+	},
+	{
+		"path": "transaction-service"
+	}
+],
+  "settings": {}
+}

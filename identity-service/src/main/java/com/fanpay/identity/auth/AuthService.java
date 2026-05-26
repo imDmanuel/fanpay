@@ -2,6 +2,7 @@ package com.fanpay.identity.auth;
 
 import java.util.UUID;
 
+import com.fanpay.identity.auth.events.UserRegisteredEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final UserRegisteredEventPublisher userRegisteredEventPublisher;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {

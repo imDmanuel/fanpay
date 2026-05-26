@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fanpay.wallet.account.dto.WalletAccountResponse;
+import com.fanpay.wallet.account.exceptions.InsufficientFundsException;
 import com.fanpay.wallet.account.exceptions.WalletAccountExistsException;
 import com.fanpay.wallet.account.exceptions.WalletAccountNotFoundException;
 import com.fanpay.wallet.common.Currency;
@@ -21,45 +22,70 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Slf4j
 public class WalletAccountService {
-    private final WalletRepository walletRepository;
-    private final WalletAccountRepository walletAccountRepository;
-    private final WalletAccountMapper walletAccountMapper;
+        private final WalletRepository walletRepository;
+        private final WalletAccountRepository walletAccountRepository;
+        private final WalletAccountMapper walletAccountMapper;
 
-    @Transactional
-    public WalletAccountResponse createWalletAccount(UUID userId, Currency currency) {
-        log.info("Creating wallet account for userId={} currency={}", userId, currency);
-        Wallet wallet = walletRepository.findByUserId(userId)
-                .orElseThrow(() -> new WalletNotFoundException(userId));
+        @Transactional
+        public WalletAccountResponse createWalletAccount(UUID userId, Currency currency) {
+                log.info("Creating wallet account for userId={} currency={}", userId, currency);
+                Wallet wallet = walletRepository.findByUserId(userId)
+                                .orElseThrow(() -> new WalletNotFoundException(userId));
 
-        if (walletAccountRepository.existsByWalletIdAndCurrency(wallet.getId(), currency)) {
-            log.info("Wallet account creation rejected because account already exists for userId={} currency={}", userId,
-                    currency);
-            throw new WalletAccountExistsException(wallet.getId(), currency);
+                if (walletAccountRepository.existsByWalletIdAndCurrency(wallet.getId(), currency)) {
+                        log.info("Wallet account creation rejected because account already exists for userId={} currency={}",
+                                        userId,
+                                        currency);
+                        throw new WalletAccountExistsException(wallet.getId(), currency);
+                }
+
+                WalletAccount walletAccount = WalletAccount.builder()
+                                .wallet(wallet)
+                                .currency(currency)
+                                .balance(BigDecimal.ZERO)
+                                .build();
+
+                WalletAccount savedWalletAccount = walletAccountRepository.saveAndFlush(walletAccount);
+                log.info("Wallet account created successfully with accountId={} for userId={} currency={}",
+                                savedWalletAccount.getId(), userId, currency);
+                return walletAccountMapper.toResponse(savedWalletAccount);
         }
 
-        WalletAccount walletAccount = WalletAccount.builder()
-                .wallet(wallet)
-                .currency(currency)
-                .balance(BigDecimal.ZERO)
-                .build();
+        @Transactional(readOnly = true)
+        public WalletAccountResponse getWalletAccount(UUID userId, Currency currency) {
+                log.info("Fetching wallet account for userId={} currency={}", userId, currency);
+                Wallet wallet = walletRepository.findByUserId(userId)
+                                .orElseThrow(() -> new WalletNotFoundException(userId));
 
-        WalletAccount savedWalletAccount = walletAccountRepository.saveAndFlush(walletAccount);
-        log.info("Wallet account created successfully with accountId={} for userId={} currency={}",
-                savedWalletAccount.getId(), userId, currency);
-        return walletAccountMapper.toResponse(savedWalletAccount);
-    }
+                WalletAccount walletAccount = walletAccountRepository
+                                .findByWalletIdAndCurrency(wallet.getId(), currency)
+                                .orElseThrow(() -> new WalletAccountNotFoundException(userId, currency));
 
-    @Transactional(readOnly = true)
-    public WalletAccountResponse getWalletAccount(UUID userId, Currency currency) {
-        log.info("Fetching wallet account for userId={} currency={}", userId, currency);
-        Wallet wallet = walletRepository.findByUserId(userId)
-                .orElseThrow(() -> new WalletNotFoundException(userId));
+                log.info("Wallet account fetched successfully with accountId={} for userId={} currency={}",
+                                walletAccount.getId(), userId, currency);
+                return walletAccountMapper.toResponse(walletAccount);
+        }
 
-        WalletAccount walletAccount = walletAccountRepository.findByWalletIdAndCurrency(wallet.getId(), currency)
-                .orElseThrow(() -> new WalletAccountNotFoundException(userId, currency));
+        @Transactional()
+        public void creditAccount(UUID accountId, BigDecimal amount) {
+                int rowsAffected = walletAccountRepository.creditBalance(accountId, amount);
 
-        log.info("Wallet account fetched successfully with accountId={} for userId={} currency={}",
-                walletAccount.getId(), userId, currency);
-        return walletAccountMapper.toResponse(walletAccount);
-    }
+                if (rowsAffected == 0) {
+                        log.info("Wallet account with ID accountId={} not found", accountId);
+                        throw new WalletAccountNotFoundException(accountId);
+
+                }
+
+        }
+
+        @Transactional()
+        public void debitAccount(UUID accountId, BigDecimal amount) {
+                int rowsAffected = walletAccountRepository.debitBalance(accountId, amount);
+
+                if (rowsAffected == 0) {
+                        log.info("Insufficient funds for accountId={} to send amount={}", accountId, amount);
+                        throw new InsufficientFundsException();
+                }
+
+        }
 }

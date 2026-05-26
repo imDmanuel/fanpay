@@ -24,6 +24,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "transactions", uniqueConstraints = {
@@ -40,6 +42,9 @@ public class Transaction {
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
+  @Column(nullable = false)
+  private UUID userId;
+
 	@Column(nullable = false)
 	@Enumerated(EnumType.STRING)
 	private TransactionStatus status;
@@ -52,19 +57,15 @@ public class Transaction {
 	@Enumerated(EnumType.STRING)
 	private Currency currency;
 
-	@Column
-	private String receiverAccountId;
-
-	@Column
-	private String senderAccountId;
-
-	@Column(precision = 16, scale = 4)
+	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal amount;
 
-	@Column
-	private String description;
-
+  @Column
 	private String idempotencyKey;
+
+  @Column(columnDefinition = "jsonb")
+  @JdbcTypeCode(SqlTypes.JSON)
+  private String metadata;
 
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)

@@ -5,6 +5,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fanpay.wallet.account.dto.WalletAccountRequest;
 import com.fanpay.wallet.account.dto.WalletAccountResponse;
+import com.fanpay.wallet.common.Currency;
+import com.fanpay.wallet.core.dto.CreditDebitRequest;
+import com.fanpay.wallet.core.dto.OperationResponse;
 import com.fanpay.wallet.core.dto.WalletResponse;
 
 import jakarta.validation.Valid;
@@ -15,6 +18,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,5 +56,29 @@ public class WalletController {
 		log.info("Received create wallet request for userId={}", userId);
 		return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
 
+	}
+
+	@GetMapping("/internal/accounts")
+	public ResponseEntity<WalletAccountResponse> getAccountByUserIdAndCurrency(
+			@RequestHeader("X-User-Id") UUID userId,
+			@RequestHeader Currency currency) {
+		return ResponseEntity.ok(walletAccountService.getWalletAccount(userId, currency));
+	}
+
+	@PostMapping("/internal/accounts/{accountId}/credit")
+	public ResponseEntity<OperationResponse> creditAccount(
+			@PathVariable UUID accountId,
+			@Valid @RequestBody CreditDebitRequest request) {
+		walletAccountService.creditAccount(accountId, request.amount());
+		return ResponseEntity.accepted().body(new OperationResponse("Account credited successfully"));
+	}
+
+	@PostMapping("/internal/accounts/{accountId}/debit")
+	public ResponseEntity<OperationResponse> debitAccount(
+			@PathVariable UUID accountId,
+			@Valid @RequestBody CreditDebitRequest request) {
+
+		walletAccountService.debitAccount(accountId, request.amount());
+		return ResponseEntity.accepted().body(new OperationResponse("Account debited successfully"));
 	}
 }
