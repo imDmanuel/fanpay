@@ -51,13 +51,6 @@ public class WalletController {
 						.createWalletAccount(userId, request.currency()));
 	}
 
-	@PostMapping
-	public ResponseEntity<WalletResponse> createWallet(@RequestHeader("X-User-Id") UUID userId) {
-		log.info("Received create wallet request for userId={}", userId);
-		return ResponseEntity.status(HttpStatus.CREATED).body(walletService.createWallet(userId));
-
-	}
-
 	@GetMapping("/internal/accounts")
 	public ResponseEntity<WalletAccountResponse> getAccountByUserIdAndCurrency(
 			@RequestHeader("X-User-Id") UUID userId,

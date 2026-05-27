@@ -1,20 +1,21 @@
 ### Variables
 @gateway = http://localhost:8080
-@senderEmail = test3@example.com
-@receiverEmail = test4@example.com
+@senderEmail = test7@example.com
+@receiverEmail = test8@example.com
 @password = password123
+@fullName = Outbox Test
 
-### 1. Register Sender (Through Gateway)
+### 1. Register Sender
 POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
 {
-  "fullName": "Sender User",
+  "fullName": "{{fullName}}",
   "email": "{{senderEmail}}",
   "password": "{{password}}"
 }
 
-### 2. Login Sender (Through Gateway)
+### 2. Login Sender
 # @name loginSender
 POST {{gateway}}/api/v1/auth/login
 Content-Type: application/json
@@ -29,7 +30,7 @@ Content-Type: application/json
   client.global.set("senderRefreshToken", response.body.refreshToken);
 %}
 
-### 3. Resolve Sender User Id (Through Gateway)
+### 3. Resolve Sender User Id
 # @name senderProfile
 GET {{gateway}}/api/v1/test
 Authorization: Bearer {{senderAccessToken}}
@@ -38,11 +39,11 @@ Authorization: Bearer {{senderAccessToken}}
   client.global.set("senderUserId", response.body.userId);
 %}
 
-### 4. Refresh Sender Access Token (Through Gateway)
+### 4. Refresh Sender Access Token
 POST {{gateway}}/api/v1/auth/refresh
 X-Refresh-Token: {{senderRefreshToken}}
 
-### 5. Register Receiver (Through Gateway)
+### 5. Register Receiver
 POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
@@ -52,7 +53,7 @@ Content-Type: application/json
   "password": "{{password}}"
 }
 
-### 6. Login Receiver (Through Gateway)
+### 6. Login Receiver
 # @name loginReceiver
 POST {{gateway}}/api/v1/auth/login
 Content-Type: application/json
@@ -67,7 +68,7 @@ Content-Type: application/json
   client.global.set("receiverRefreshToken", response.body.refreshToken);
 %}
 
-### 7. Resolve Receiver User Id (Through Gateway)
+### 7. Resolve Receiver User Id
 # @name receiverProfile
 GET {{gateway}}/api/v1/test
 Authorization: Bearer {{receiverAccessToken}}
@@ -76,15 +77,15 @@ Authorization: Bearer {{receiverAccessToken}}
   client.global.set("receiverUserId", response.body.userId);
 %}
 
-### 8. Create Sender Wallet (Through Gateway)
+### 8. Create Sender Wallet
 POST {{gateway}}/api/v1/wallet
 Authorization: Bearer {{senderAccessToken}}
 
-### 9. Get Sender Wallet (Through Gateway)
+### 9. Get Sender Wallet
 GET {{gateway}}/api/v1/wallet
 Authorization: Bearer {{senderAccessToken}}
 
-### 10. Create Sender Wallet Account (Through Gateway)
+### 10. Create Sender Wallet Account
 # @name createSenderWalletAccount
 POST {{gateway}}/api/v1/wallet/accounts
 Authorization: Bearer {{senderAccessToken}}
@@ -98,15 +99,15 @@ Content-Type: application/json
   client.global.set("senderAccountId", response.body.id);
 %}
 
-### 11. Create Receiver Wallet (Through Gateway)
+### 11. Create Receiver Wallet
 POST {{gateway}}/api/v1/wallet
 Authorization: Bearer {{receiverAccessToken}}
 
-### 12. Get Receiver Wallet (Through Gateway)
+### 12. Get Receiver Wallet
 GET {{gateway}}/api/v1/wallet
 Authorization: Bearer {{receiverAccessToken}}
 
-### 13. Create Receiver Wallet Account (Through Gateway)
+### 13. Create Receiver Wallet Account
 # @name createReceiverWalletAccount
 POST {{gateway}}/api/v1/wallet/accounts
 Authorization: Bearer {{receiverAccessToken}}
@@ -120,7 +121,7 @@ Content-Type: application/json
   client.global.set("receiverAccountId", response.body.id);
 %}
 
-### 14. Create Transaction (Through Gateway)
+### 14. Create Transaction
 ### NOTE: Sender must already have sufficient balance, and receiver must already have a wallet account in the same currency.
 # @name createTransaction
 POST {{gateway}}/api/v1/transactions
@@ -139,26 +140,26 @@ Content-Type: application/json
   client.global.set("transactionId", response.body.id);
 %}
 
-### 15. List Sender Transactions (Through Gateway)
+### 15. List Sender Transactions
 GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
 Authorization: Bearer {{senderAccessToken}}
 
-### 16. Get Transaction By Id (Through Gateway)
+### 16. Get Transaction By Id
 GET {{gateway}}/api/v1/transactions/{{transactionId}}
 Authorization: Bearer {{senderAccessToken}}
 
-### 17. List Receiver Transactions (Through Gateway)
+### 17. List Receiver Transactions
 GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
 Authorization: Bearer {{receiverAccessToken}}
 
-### 18. Test Admin Route (Through Gateway)
+### 18. Test Admin Route
 ### NOTE: Requires a token for a user with role ADMIN.
 GET {{gateway}}/api/v1/admin/test
 Authorization: Bearer {{senderAccessToken}}
 
 ### ── DEPOSIT ──────────────────────────────────────────────────────────────────
 
-### 19. Deposit into Sender Account (Through Gateway)
+### 19. Deposit into Sender Account
 # @name depositSender
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
@@ -174,7 +175,7 @@ Content-Type: application/json
   client.global.set("senderDepositTxId", response.body.id);
 %}
 
-### 20. Deposit into Receiver Account (Through Gateway)
+### 20. Deposit into Receiver Account
 # @name depositReceiver
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{receiverAccessToken}}
@@ -190,7 +191,7 @@ Content-Type: application/json
   client.global.set("receiverDepositTxId", response.body.id);
 %}
 
-### 21. Get Sender Deposit Transaction By Id (Through Gateway)
+### 21. Get Sender Deposit Transaction By Id
 GET {{gateway}}/api/v1/transactions/{{senderDepositTxId}}
 Authorization: Bearer {{senderAccessToken}}
 
