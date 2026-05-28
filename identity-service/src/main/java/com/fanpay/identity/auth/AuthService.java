@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.fanpay.identity.auth.events.UserRegisteredEvent;
 import com.fanpay.identity.outbox.OutboxEvent;
 import com.fanpay.identity.outbox.OutboxEventRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -54,7 +55,7 @@ public class AuthService {
         user.setRefreshToken(jwtService.hashToken(refreshToken));
         userRepository.save(user);
 
-        String payload = serializePayload(user.getId(), user.getEmail(), user.getFullName());
+        JsonNode payload = serializePayload(user.getId(), user.getEmail(), user.getFullName());
 
         outboxEventRepository.save(OutboxEvent.builder()
           .id(UUID.randomUUID())
@@ -116,9 +117,9 @@ public class AuthService {
         return new AuthResponse(newAccessToken, newRefreshToken);
     }
 
-    private String serializePayload(UUID userId, String email, String fullName) {
+    private JsonNode serializePayload(UUID userId, String email, String fullName) {
       try {
-        return objectMapper.writeValueAsString(new UserRegisteredEvent(userId, email, fullName));
+        return objectMapper.valueToTree(new UserRegisteredEvent(userId, email, fullName));
       }catch (Exception e){
         throw new RuntimeException("Failed to serialize outbox payload", e);
       }

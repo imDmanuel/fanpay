@@ -11,6 +11,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Entity
 @Table(name = "outbox_events")
@@ -32,7 +33,7 @@ public class OutboxEvent {
 
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(nullable = false, columnDefinition = "jsonb")
-  private String payload;
+  private JsonNode payload;
 
   @Column(nullable = false)
   private boolean published;

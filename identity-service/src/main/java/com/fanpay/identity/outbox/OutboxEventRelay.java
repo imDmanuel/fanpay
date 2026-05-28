@@ -28,7 +28,7 @@ public class OutboxEventRelay {
       try {
         kafkaTemplate.send(resolveTopicFor(event.getEventType()),
           event.getAggregateId(),
-          event.getPayload());
+          event.getPayload().toString());
 
         event.setPublished(true);
         outboxEventRepository.save(event);
