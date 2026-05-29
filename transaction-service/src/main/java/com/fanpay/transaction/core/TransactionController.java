@@ -2,8 +2,8 @@ package com.fanpay.transaction.core;
 
 import java.util.UUID;
 
-import com.fanpay.transaction.core.dto.DepositRequest;
 import com.fanpay.transaction.deposit.DepositService;
+import com.fanpay.transaction.deposit.dto.DepositRequest;
 import com.fanpay.transaction.transfer.TransferService;
 import com.fanpay.transaction.transfer.dto.TransferRequest;
 import org.springframework.data.domain.PageRequest;
@@ -30,8 +30,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class TransactionController {
     private final TransactionService transactionService;
-    public  final TransferService transferService;
-    public  final DepositService depositService;
+    public final TransferService transferService;
+    public final DepositService depositService;
 
     @GetMapping("/{transactionId}")
     public ResponseEntity<TransactionResponse> getUserTransaction(@RequestHeader("X-User-Id") UUID userId,

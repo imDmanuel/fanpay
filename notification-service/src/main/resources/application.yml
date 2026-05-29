@@ -24,5 +24,17 @@ spring:
         spring.json.trusted.packages: "*"
         spring.json.value.default.type: com.fanpay.notification.dto.UserRegisteredEvent
 
+  datasource:
+    url: jdbc:postgresql://localhost:5436/notification_db
+    username: fanpay
+    password: fanpay123
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
 server:
   port: 8084

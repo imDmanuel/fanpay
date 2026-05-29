@@ -8,7 +8,7 @@ import com.fanpay.transaction.common.error.ApiError;
 import com.fanpay.transaction.core.Transaction;
 import com.fanpay.transaction.core.TransactionMapper;
 import com.fanpay.transaction.core.TransactionRepository;
-import com.fanpay.transaction.core.dto.DepositRequest;
+import com.fanpay.transaction.deposit.dto.DepositRequest;
 import com.fanpay.transaction.core.dto.TransactionResponse;
 import com.fanpay.transaction.core.dto.WalletAccountResponse;
 import com.fanpay.transaction.core.exceptions.TransactionFailedException;
@@ -24,13 +24,12 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class DepositService{
+public class DepositService {
 
   private final TransactionMapper transactionMapper;
   private final WalletClient walletClient;
   private final TransactionRepository transactionRepository;
   private final ObjectMapper objectMapper;
-
 
   public TransactionResponse deposit(UUID userId, DepositRequest request) {
     Optional<Transaction> duplicateTransaction = transactionRepository.findByIdempotencyKey(request.idempotencyKey());
@@ -42,18 +41,17 @@ public class DepositService{
     WalletAccountResponse account = walletClient.getAccountByUserIdAndCurrency(userId, request.currency());
 
     String metadata = serializeMetadata(Map.of(
-      "accountId", account.id().toString()
-    ));
+        "accountId", account.id().toString()));
 
     Transaction transaction = Transaction.builder()
-      .userId(userId)
-      .amount(request.amount())
-      .currency(request.currency())
-      .idempotencyKey(request.idempotencyKey())
-      .status(TransactionStatus.PENDING)
-      .type(TransactionType.DEPOSIT)
-      .metadata(metadata)
-      .build();
+        .userId(userId)
+        .amount(request.amount())
+        .currency(request.currency())
+        .idempotencyKey(request.idempotencyKey())
+        .status(TransactionStatus.PENDING)
+        .type(TransactionType.DEPOSIT)
+        .metadata(metadata)
+        .build();
 
     transactionRepository.saveAndFlush(transaction);
 
@@ -65,7 +63,6 @@ public class DepositService{
 
       throw new TransactionFailedException(extractErrorMessage(e, "Failed to credit account"), e);
 
-
     }
 
     updateStatus(transaction, TransactionStatus.COMPLETED);
@@ -74,15 +71,15 @@ public class DepositService{
     return transactionMapper.toResponse(transaction);
   }
 
-  private  void updateStatus(Transaction transaction, TransactionStatus status){
+  private void updateStatus(Transaction transaction, TransactionStatus status) {
     transaction.setStatus(status);
     transactionRepository.save(transaction);
   }
 
   private String serializeMetadata(Map<String, Object> data) {
-    try{
+    try {
       return objectMapper.writeValueAsString(data);
-    }catch (Exception e){
+    } catch (Exception e) {
       throw new RuntimeException("Failed to serialize metadata", e);
     }
   }
@@ -108,6 +105,5 @@ public class DepositService{
 
     return fallback;
   }
-
 
 }
