@@ -51,14 +51,14 @@ public class TransactionController {
         return ResponseEntity.ok(transactionService.getUserTransactions(userId, pageable));
     }
 
-    @PostMapping
-    public ResponseEntity<TransactionResponse> initiateTransfer(
+    @PostMapping("/transfers")
+    public ResponseEntity<TransactionResponse> initiateTransferV2(
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody TransferRequest request) {
         return ResponseEntity.ok(transferService.initiateTransfer(userId, request));
     }
 
-    @PostMapping("deposit")
+    @PostMapping("/deposit")
     public ResponseEntity<TransactionResponse> deposit(
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody DepositRequest request) {

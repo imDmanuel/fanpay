@@ -1,11 +1,13 @@
 ### Variables
 @gateway = http://localhost:8080
-@senderEmail = test7@example.com
-@receiverEmail = test8@example.com
+@senderEmail = test8@example.com
+@receiverEmail = test9@example.com
 @password = password123
 @fullName = Outbox Test
 
 ### 1. Register Sender
+# Returns 201 with userId, email, and message only (no tokens). Welcome email is sent via outbox.
+# Use step 2 (login) to obtain accessToken and refreshToken.
 POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
@@ -44,6 +46,7 @@ POST {{gateway}}/api/v1/auth/refresh
 X-Refresh-Token: {{senderRefreshToken}}
 
 ### 5. Register Receiver
+# Same as sender: no tokens on register; login in step 6 sets tokens.
 POST {{gateway}}/api/v1/auth/register
 Content-Type: application/json
 
@@ -77,15 +80,11 @@ Authorization: Bearer {{receiverAccessToken}}
   client.global.set("receiverUserId", response.body.userId);
 %}
 
-### 8. Create Sender Wallet
-POST {{gateway}}/api/v1/wallet
-Authorization: Bearer {{senderAccessToken}}
-
-### 9. Get Sender Wallet
+### 8. Get Sender Wallet
 GET {{gateway}}/api/v1/wallet
 Authorization: Bearer {{senderAccessToken}}
 
-### 10. Create Sender Wallet Account
+### 9. Create Sender Wallet Account
 # @name createSenderWalletAccount
 POST {{gateway}}/api/v1/wallet/accounts
 Authorization: Bearer {{senderAccessToken}}
@@ -99,15 +98,11 @@ Content-Type: application/json
   client.global.set("senderAccountId", response.body.id);
 %}
 
-### 11. Create Receiver Wallet
-POST {{gateway}}/api/v1/wallet
-Authorization: Bearer {{receiverAccessToken}}
-
-### 12. Get Receiver Wallet
+### 10. Get Receiver Wallet
 GET {{gateway}}/api/v1/wallet
 Authorization: Bearer {{receiverAccessToken}}
 
-### 13. Create Receiver Wallet Account
+### 11. Create Receiver Wallet Account
 # @name createReceiverWalletAccount
 POST {{gateway}}/api/v1/wallet/accounts
 Authorization: Bearer {{receiverAccessToken}}
@@ -121,10 +116,10 @@ Content-Type: application/json
   client.global.set("receiverAccountId", response.body.id);
 %}
 
-### 14. Create Transaction
+### 12. Create Transaction
 ### NOTE: Sender must already have sufficient balance, and receiver must already have a wallet account in the same currency.
 # @name createTransaction
-POST {{gateway}}/api/v1/transactions
+POST {{gateway}}/api/v1/transactions/transfers
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -140,26 +135,27 @@ Content-Type: application/json
   client.global.set("transactionId", response.body.id);
 %}
 
-### 15. List Sender Transactions
+### 13. List Sender Transactions
 GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
 Authorization: Bearer {{senderAccessToken}}
 
-### 16. Get Transaction By Id
+### 14. Get Transaction By Id
 GET {{gateway}}/api/v1/transactions/{{transactionId}}
 Authorization: Bearer {{senderAccessToken}}
 
-### 17. List Receiver Transactions
+### 15. List Receiver Transactions
 GET {{gateway}}/api/v1/transactions?page=0&size=10&sortDir=desc
 Authorization: Bearer {{receiverAccessToken}}
 
-### 18. Test Admin Route
-### NOTE: Requires a token for a user with role ADMIN.
-GET {{gateway}}/api/v1/admin/test
-Authorization: Bearer {{senderAccessToken}}
+### 16. Test Admin Route
+### NOTE: Gateway recognizes admin routes, but no `/api/v1/admin/**` controller endpoint exists in this repo currently.
+### Uncomment once you add an admin endpoint behind the gateway.
+# GET {{gateway}}/api/v1/admin/test
+# Authorization: Bearer {{senderAccessToken}}
 
 ### ── DEPOSIT ──────────────────────────────────────────────────────────────────
 
-### 19. Deposit into Sender Account
+### 17. Deposit into Sender Account
 # @name depositSender
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
@@ -175,7 +171,7 @@ Content-Type: application/json
   client.global.set("senderDepositTxId", response.body.id);
 %}
 
-### 20. Deposit into Receiver Account
+### 18. Deposit into Receiver Account
 # @name depositReceiver
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{receiverAccessToken}}
@@ -191,11 +187,11 @@ Content-Type: application/json
   client.global.set("receiverDepositTxId", response.body.id);
 %}
 
-### 21. Get Sender Deposit Transaction By Id
+### 19. Get Sender Deposit Transaction By Id
 GET {{gateway}}/api/v1/transactions/{{senderDepositTxId}}
 Authorization: Bearer {{senderAccessToken}}
 
-### 22. Replay Same Deposit (Idempotency Check — Should Return Same Transaction)
+### 20. Replay Same Deposit (Idempotency Check — Should Return Same Transaction)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -206,7 +202,7 @@ Content-Type: application/json
   "idempotencyKey": "deposit-sender-001"
 }
 
-### 23. Deposit with Different Currency (USD)
+### 21. Deposit with Different Currency (USD)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -214,10 +210,10 @@ Content-Type: application/json
 {
   "currency": "USD",
   "amount": 100.00,
-  "idempotencyKey": "deposit-sender-usd-001"
+  "idempotencyKey": "deposit-sender-usd-007"
 }
 
-### 24. Deposit — Invalid: Zero Amount (Should Return 400)
+### 22. Deposit — Invalid: Zero Amount (Should Return 400)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -228,7 +224,7 @@ Content-Type: application/json
   "idempotencyKey": "deposit-sender-bad-001"
 }
 
-### 25. Deposit — Invalid: Negative Amount (Should Return 400)
+### 23. Deposit — Invalid: Negative Amount (Should Return 400)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -239,7 +235,7 @@ Content-Type: application/json
   "idempotencyKey": "deposit-sender-bad-002"
 }
 
-### 26. Deposit — Invalid: Missing idempotencyKey (Should Return 400)
+### 24. Deposit — Invalid: Missing idempotencyKey (Should Return 400)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -249,7 +245,7 @@ Content-Type: application/json
   "amount": 1000.00
 }
 
-### 27. Deposit — Invalid: Missing currency (Should Return 400)
+### 25. Deposit — Invalid: Missing currency (Should Return 400)
 POST {{gateway}}/api/v1/transactions/deposit
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -259,7 +255,7 @@ Content-Type: application/json
   "idempotencyKey": "deposit-sender-bad-003"
 }
 
-### 28. Deposit — Unauthenticated (Should Return 401)
+### 26. Deposit — Unauthenticated (Should Return 401)
 POST {{gateway}}/api/v1/transactions/deposit
 Content-Type: application/json
 
