@@ -12,6 +12,7 @@ import com.fanpay.transaction.common.TransactionType;
 public record TransactionResponse(
 		UUID id,
     UUID userId,
+    UUID transferGroupId,
 		Currency currency,
 		BigDecimal amount,
 		TransactionStatus status,

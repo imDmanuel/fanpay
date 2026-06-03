@@ -116,9 +116,9 @@ Content-Type: application/json
   client.global.set("receiverAccountId", response.body.id);
 %}
 
-### 12. Create Transaction
+### 12. Make Transfer
 ### NOTE: Sender must already have sufficient balance, and receiver must already have a wallet account in the same currency.
-# @name createTransaction
+# @name makeTransfer
 POST {{gateway}}/api/v1/transactions/transfers
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
@@ -127,7 +127,7 @@ Content-Type: application/json
   "receiverUserId": "{{receiverUserId}}",
   "currency": "NGN",
   "amount": 100,
-  "idempotencyKey": "gateway-transfer-004",
+  "idempotencyKey": "gateway-transfer-007",
   "description": "Gateway transfer test"
 }
 
@@ -157,14 +157,14 @@ Authorization: Bearer {{receiverAccessToken}}
 
 ### 17. Deposit into Sender Account
 # @name depositSender
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
 {
   "currency": "NGN",
   "amount": 5000.00,
-  "idempotencyKey": "deposit-sender-001"
+  "idempotencyKey": "deposit-sender-003"
 }
 
 > {%
@@ -173,7 +173,7 @@ Content-Type: application/json
 
 ### 18. Deposit into Receiver Account
 # @name depositReceiver
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{receiverAccessToken}}
 Content-Type: application/json
 
@@ -192,7 +192,7 @@ GET {{gateway}}/api/v1/transactions/{{senderDepositTxId}}
 Authorization: Bearer {{senderAccessToken}}
 
 ### 20. Replay Same Deposit (Idempotency Check — Should Return Same Transaction)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -203,7 +203,7 @@ Content-Type: application/json
 }
 
 ### 21. Deposit with Different Currency (USD)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -214,7 +214,7 @@ Content-Type: application/json
 }
 
 ### 22. Deposit — Invalid: Zero Amount (Should Return 400)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -225,7 +225,7 @@ Content-Type: application/json
 }
 
 ### 23. Deposit — Invalid: Negative Amount (Should Return 400)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -236,7 +236,7 @@ Content-Type: application/json
 }
 
 ### 24. Deposit — Invalid: Missing idempotencyKey (Should Return 400)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -246,7 +246,7 @@ Content-Type: application/json
 }
 
 ### 25. Deposit — Invalid: Missing currency (Should Return 400)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Authorization: Bearer {{senderAccessToken}}
 Content-Type: application/json
 
@@ -256,7 +256,7 @@ Content-Type: application/json
 }
 
 ### 26. Deposit — Unauthenticated (Should Return 401)
-POST {{gateway}}/api/v1/transactions/deposit
+POST {{gateway}}/api/v1/transactions/deposits
 Content-Type: application/json
 
 {

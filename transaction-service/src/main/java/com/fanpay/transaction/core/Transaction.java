@@ -29,7 +29,9 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "transactions", uniqueConstraints = {
-		@UniqueConstraint(columnNames = { "idempotency_key" })
+		@UniqueConstraint(
+				name = "uk_transactions_user_type_idempotency",
+				columnNames = { "user_id", "type", "idempotency_key" })
 })
 @NoArgsConstructor
 @AllArgsConstructor
@@ -42,8 +44,8 @@ public class Transaction {
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
-  @Column(nullable = false)
-  private UUID userId;
+	@Column(nullable = false)
+	private UUID userId;
 
 	@Column(nullable = false)
 	@Enumerated(EnumType.STRING)
@@ -63,9 +65,12 @@ public class Transaction {
   @Column
 	private String idempotencyKey;
 
+  @Column(name = "transfer_group_id")
+  private UUID transferGroupId;
+
   @Column(columnDefinition = "jsonb")
-  @JdbcTypeCode(SqlTypes.JSON)
-  private String metadata;
+	@JdbcTypeCode(SqlTypes.JSON)
+	private String metadata;
 
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)

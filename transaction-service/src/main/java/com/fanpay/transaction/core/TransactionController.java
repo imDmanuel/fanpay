@@ -58,7 +58,7 @@ public class TransactionController {
         return ResponseEntity.ok(transferService.initiateTransfer(userId, request));
     }
 
-    @PostMapping("/deposit")
+    @PostMapping("/deposits")
     public ResponseEntity<TransactionResponse> deposit(
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody DepositRequest request) {

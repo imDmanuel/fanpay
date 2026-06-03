@@ -12,6 +12,8 @@ import com.fanpay.transaction.core.dto.TransactionResponse;
 import com.fanpay.transaction.core.dto.WalletAccountResponse;
 import com.fanpay.transaction.core.exceptions.TransactionFailedException;
 import com.fanpay.transaction.core.exceptions.TransactionNotFoundException;
+import com.fanpay.transaction.outbox.TransferCompletedOutboxWriter;
+import com.fanpay.transaction.outbox.TransferFailedOutboxWriter;
 import com.fanpay.transaction.transfer.dto.TransferRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
@@ -30,14 +32,16 @@ public class TransferService {
 
   private final TransactionRepository transactionRepository;
   private final TransactionMapper transactionMapper;
-  private  final WalletClient walletClient;
-  private  final ObjectMapper objectMapper;
+  private final WalletClient walletClient;
+  private final ObjectMapper objectMapper;
+  private final TransferCompletedOutboxWriter transferCompletedOutboxWriter;
+  private final TransferFailedOutboxWriter transferFailedOutboxWriter;
 
-  @Transactional
+  @Transactional(noRollbackFor = TransactionFailedException.class)
   public TransactionResponse initiateTransfer(UUID senderUserId, TransferRequest request) {
 
     Optional<Transaction> duplicateTransaction = transactionRepository
-      .findByIdempotencyKey(request.idempotencyKey());
+      .findByUserIdAndTypeAndIdempotencyKey(senderUserId, TransactionType.TRANSFER, request.idempotencyKey());
     if (duplicateTransaction.isPresent()) {
       return transactionMapper.toResponse(duplicateTransaction.get());
     }
@@ -46,7 +50,10 @@ public class TransferService {
     WalletAccountResponse receiverAccount = walletClient.getAccountByUserIdAndCurrency(request.receiverUserId(),
       request.currency());
 
+    UUID transferGroupId = UUID.randomUUID();
+
     String metadata = serializeMetadata(Map.of(
+      "transferGroupId", transferGroupId.toString(),
       "senderAccountId", senderAccount.id().toString(),
       "receiverAccountId", receiverAccount.id().toString(),
       "receiverUserId", request.receiverUserId().toString(),
@@ -59,21 +66,21 @@ public class TransferService {
       .amount(request.amount())
       .currency(request.currency())
       .idempotencyKey(request.idempotencyKey())
+      .transferGroupId(transferGroupId)
       .status(TransactionStatus.PENDING)
       .type(TransactionType.TRANSFER)
       .metadata(metadata)
       .build();
-
 
     Transaction receiverTransaction = Transaction.builder()
       .userId(request.receiverUserId())
       .amount(request.amount())
       .currency(request.currency())
+      .transferGroupId(transferGroupId)
       .status(TransactionStatus.PENDING)
       .type(TransactionType.TRANSFER)
       .metadata(metadata)
       .build();
-
 
     transactionRepository.saveAndFlush(senderTransaction);
     transactionRepository.saveAndFlush(receiverTransaction);
@@ -81,39 +88,34 @@ public class TransferService {
     try {
       walletClient.debitAccount(senderAccount.id(), new CreditDebitRequest(request.amount()));
     } catch (Exception e) {
-      updateStatus(senderTransaction, TransactionStatus.FAILED);
-      updateStatus(receiverTransaction, TransactionStatus.FAILED);
-      throw new TransactionFailedException(extractErrorMessage(e, "Failed to debit sender account"), e);
+      String failureMessage = extractErrorMessage(e, "Failed to debit sender account");
+      markTransferFailed(senderTransaction, receiverTransaction, failureMessage);
+      throw new TransactionFailedException(failureMessage, e);
     }
 
     try {
-      // implementing a crude form of compensating action, would be updated later
-      // so first try crediting the receiver
       walletClient.creditAccount(receiverAccount.id(), new CreditDebitRequest(request.amount()));
     } catch (Exception e) {
       String creditFailureMessage = extractErrorMessage(e, "Failed to credit receiver account");
 
-      // if the operation fails, undo the user debit performed previously performing a
-      // credit now
       try {
         walletClient.creditAccount(senderAccount.id(), new CreditDebitRequest(request.amount()));
       } catch (Exception rollbackException) {
-        updateStatus(senderTransaction, TransactionStatus.FAILED);
-        updateStatus(receiverTransaction, TransactionStatus.FAILED);
-        throw new TransactionFailedException(
-          creditFailureMessage + ". Failed to reverse sender debit: "
-            + extractErrorMessage(rollbackException, "Rollback failed"),
-          rollbackException);
+        String failureMessage = creditFailureMessage + ". Failed to reverse sender debit: "
+          + extractErrorMessage(rollbackException, "Rollback failed");
+        markTransferFailed(senderTransaction, receiverTransaction, failureMessage);
+        throw new TransactionFailedException(failureMessage, rollbackException);
       }
 
-      updateStatus(senderTransaction, TransactionStatus.FAILED);
-      updateStatus(receiverTransaction, TransactionStatus.FAILED);
-
-      throw new TransactionFailedException(creditFailureMessage + ". Sender debit reversed", e);
+      String failureMessage = creditFailureMessage + ". Sender debit reversed";
+      markTransferFailed(senderTransaction, receiverTransaction, failureMessage);
+      throw new TransactionFailedException(failureMessage, e);
     }
 
     updateStatus(senderTransaction, TransactionStatus.COMPLETED);
     updateStatus(receiverTransaction, TransactionStatus.COMPLETED);
+
+    transferCompletedOutboxWriter.write(senderTransaction, receiverTransaction);
 
     Transaction completed = transactionRepository
       .findById(senderTransaction.getId())
@@ -122,15 +124,21 @@ public class TransferService {
     return transactionMapper.toResponse(completed);
   }
 
-  private  void updateStatus(Transaction transaction, TransactionStatus status){
+  private void markTransferFailed(Transaction senderTransaction, Transaction receiverTransaction, String failureMessage) {
+    updateStatus(senderTransaction, TransactionStatus.FAILED);
+    updateStatus(receiverTransaction, TransactionStatus.FAILED);
+    transferFailedOutboxWriter.write(senderTransaction, failureMessage);
+  }
+
+  private void updateStatus(Transaction transaction, TransactionStatus status) {
     transaction.setStatus(status);
     transactionRepository.save(transaction);
   }
 
   private String serializeMetadata(Map<String, Object> data) {
-    try{
+    try {
       return objectMapper.writeValueAsString(data);
-    }catch (Exception e){
+    } catch (Exception e) {
       throw new RuntimeException("Failed to serialize metadata", e);
     }
   }
@@ -156,5 +164,4 @@ public class TransferService {
 
     return fallback;
   }
-
 }

@@ -12,10 +12,13 @@ import com.fanpay.transaction.deposit.dto.DepositRequest;
 import com.fanpay.transaction.core.dto.TransactionResponse;
 import com.fanpay.transaction.core.dto.WalletAccountResponse;
 import com.fanpay.transaction.core.exceptions.TransactionFailedException;
+import com.fanpay.transaction.outbox.DepositCompletedOutboxWriter;
+import com.fanpay.transaction.outbox.DepositFailedOutboxWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.util.Map;
@@ -30,9 +33,13 @@ public class DepositService {
   private final WalletClient walletClient;
   private final TransactionRepository transactionRepository;
   private final ObjectMapper objectMapper;
+  private final DepositCompletedOutboxWriter depositCompletedOutboxWriter;
+  private final DepositFailedOutboxWriter depositFailedOutboxWriter;
 
+  @Transactional(noRollbackFor = TransactionFailedException.class)
   public TransactionResponse deposit(UUID userId, DepositRequest request) {
-    Optional<Transaction> duplicateTransaction = transactionRepository.findByIdempotencyKey(request.idempotencyKey());
+    Optional<Transaction> duplicateTransaction = transactionRepository
+      .findByUserIdAndTypeAndIdempotencyKey(userId, TransactionType.DEPOSIT, request.idempotencyKey());
 
     if (duplicateTransaction.isPresent()) {
       return transactionMapper.toResponse(duplicateTransaction.get());
@@ -41,17 +48,17 @@ public class DepositService {
     WalletAccountResponse account = walletClient.getAccountByUserIdAndCurrency(userId, request.currency());
 
     String metadata = serializeMetadata(Map.of(
-        "accountId", account.id().toString()));
+      "accountId", account.id().toString()));
 
     Transaction transaction = Transaction.builder()
-        .userId(userId)
-        .amount(request.amount())
-        .currency(request.currency())
-        .idempotencyKey(request.idempotencyKey())
-        .status(TransactionStatus.PENDING)
-        .type(TransactionType.DEPOSIT)
-        .metadata(metadata)
-        .build();
+      .userId(userId)
+      .amount(request.amount())
+      .currency(request.currency())
+      .idempotencyKey(request.idempotencyKey())
+      .status(TransactionStatus.PENDING)
+      .type(TransactionType.DEPOSIT)
+      .metadata(metadata)
+      .build();
 
     transactionRepository.saveAndFlush(transaction);
 
@@ -59,14 +66,16 @@ public class DepositService {
       walletClient.creditAccount(account.id(), new CreditDebitRequest(request.amount()));
 
     } catch (Exception e) {
+      String failureMessage = extractErrorMessage(e, "Failed to credit account");
       updateStatus(transaction, TransactionStatus.FAILED);
-
-      throw new TransactionFailedException(extractErrorMessage(e, "Failed to credit account"), e);
-
+      depositFailedOutboxWriter.write(transaction, failureMessage);
+      throw new TransactionFailedException(failureMessage, e);
     }
 
     updateStatus(transaction, TransactionStatus.COMPLETED);
     transactionRepository.saveAndFlush(transaction);
+
+    depositCompletedOutboxWriter.write(transaction);
 
     return transactionMapper.toResponse(transaction);
   }
@@ -105,5 +114,4 @@ public class DepositService {
 
     return fallback;
   }
-
 }
