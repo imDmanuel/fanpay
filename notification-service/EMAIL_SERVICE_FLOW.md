@@ -1,5 +1,7 @@
 # Notification Email Flow
 
+For architecture, platform context, and fan-out vs routing, see [NOTIFICATION_SERVICE_OVERVIEW.md](./NOTIFICATION_SERVICE_OVERVIEW.md).
+
 This document explains how the `notification-service` currently processes a `UserRegisteredEvent`, how the event is routed, how a notification is persisted, and how email delivery is delegated to JavaMailSender.
 
 The code is intentionally split into two routing layers:

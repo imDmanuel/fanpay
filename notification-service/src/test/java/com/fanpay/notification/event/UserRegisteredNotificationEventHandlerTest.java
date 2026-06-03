@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 
 import com.fanpay.notification.TestFixtures;
 import com.fanpay.notification.core.NotificationChannel;
+import com.fanpay.notification.email.EmailTemplateKey;
+import com.fanpay.notification.email.WelcomeEmailTemplateData;
 
 class UserRegisteredNotificationEventHandlerTest {
 
@@ -20,9 +22,11 @@ class UserRegisteredNotificationEventHandlerTest {
     assertThat(plan.channel()).isEqualTo(NotificationChannel.EMAIL);
     assertThat(plan.eventType()).isEqualTo("UserRegistered");
     assertThat(plan.referenceId()).isEqualTo(TestFixtures.USER_ID.toString());
-    assertThat(plan.templateKey()).isEqualTo("WELCOME_EMAIL");
-    assertThat(plan.templateVariables()).containsEntry("fullName", TestFixtures.FULL_NAME);
-    assertThat(plan.templateVariables()).containsEntry("email", TestFixtures.EMAIL);
+    assertThat(plan.templateKey()).isEqualTo(EmailTemplateKey.WELCOME_EMAIL);
+    assertThat(plan.templateData()).isInstanceOf(WelcomeEmailTemplateData.class);
+    WelcomeEmailTemplateData data = (WelcomeEmailTemplateData) plan.templateData();
+    assertThat(data.fullName()).isEqualTo(TestFixtures.FULL_NAME);
+    assertThat(data.email()).isEqualTo(TestFixtures.EMAIL);
     assertThat(plan.payload().get("email").asText()).isEqualTo(TestFixtures.EMAIL);
   }
 }

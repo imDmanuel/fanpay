@@ -25,6 +25,7 @@ public class EmailNotificationService implements NotificationChannelHandler {
   public void send(Notification notification, NotificationPlan plan) {
     EmailMessage payload = emailTemplateRenderer.render(plan);
     emailProvider.send(payload);
-    log.info("Welcome email processed for userId={} notificationId={}", plan.userId(), notification.getId());
+    log.info("Email notification processed for userId={} notificationId={} templateKey={}",
+      plan.userId(), notification.getId(), plan.templateKey());
   }
 }

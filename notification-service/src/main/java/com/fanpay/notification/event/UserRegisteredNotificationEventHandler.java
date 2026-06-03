@@ -1,10 +1,12 @@
 package com.fanpay.notification.event;
 
 import java.util.List;
-import java.util.Map;
 
+import com.fanpay.events.FanpayEventType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fanpay.notification.core.NotificationChannel;
+import com.fanpay.notification.email.EmailTemplateKey;
+import com.fanpay.notification.email.WelcomeEmailTemplateData;
 import com.fanpay.notification.dto.UserRegisteredEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -12,9 +14,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class UserRegisteredNotificationEventHandler implements NotificationEventHandler<UserRegisteredEvent> {
-
-  private static final String EVENT_TYPE = "UserRegistered";
-  private static final String EMAIL_TEMPLATE = "WELCOME_EMAIL";
 
   private final ObjectMapper objectMapper;
 
@@ -29,14 +28,11 @@ public class UserRegisteredNotificationEventHandler implements NotificationEvent
       new NotificationPlan(
         event.userId(),
         NotificationChannel.EMAIL,
-        EVENT_TYPE,
+        FanpayEventType.USER_REGISTERED.eventType(),
         event.userId().toString(),
-        EMAIL_TEMPLATE,
+        EmailTemplateKey.WELCOME_EMAIL,
         objectMapper.valueToTree(event),
-        Map.of(
-          "fullName", event.fullName(),
-          "email", event.email()
-        )
+        new WelcomeEmailTemplateData(event.email(), event.fullName())
       )
     );
   }

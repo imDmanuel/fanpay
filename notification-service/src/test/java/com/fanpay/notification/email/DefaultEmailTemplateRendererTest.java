@@ -25,19 +25,46 @@ class DefaultEmailTemplateRendererTest {
   }
 
   @Test
-  void rejectsUnknownTemplateKeys() {
+  void rendersDepositCompletedEmail() {
+    EmailMessage message = renderer.render(TestFixtures.depositCompletedPlan());
+
+    assertThat(message.subject()).isEqualTo("Deposit Completed");
+    assertThat(message.body()).contains("Your deposit has been completed");
+    assertThat(message.body()).contains("250.00");
+  }
+
+  @Test
+  void rendersDepositFailedEmail() {
+    EmailMessage message = renderer.render(TestFixtures.depositFailedPlan());
+
+    assertThat(message.subject()).isEqualTo("Deposit Failed");
+    assertThat(message.body()).contains("Your deposit could not be completed");
+    assertThat(message.body()).contains(TestFixtures.FAILURE_REASON);
+  }
+
+  @Test
+  void rendersTransferFailedEmail() {
+    EmailMessage message = renderer.render(TestFixtures.transferFailedPlan());
+
+    assertThat(message.subject()).isEqualTo("Transfer Failed");
+    assertThat(message.body()).contains("Your transfer could not be completed");
+    assertThat(message.body()).contains(TestFixtures.FAILURE_REASON);
+  }
+
+  @Test
+  void rejectsMismatchedTemplateData() {
     NotificationPlan plan = new NotificationPlan(
       TestFixtures.USER_ID,
       com.fanpay.notification.core.NotificationChannel.EMAIL,
       TestFixtures.EVENT_TYPE,
       TestFixtures.REFERENCE_ID,
-      "UNKNOWN_TEMPLATE",
+      EmailTemplateKey.DEPOSIT_COMPLETED_EMAIL,
       TestFixtures.welcomeEmailPlan().payload(),
-      TestFixtures.welcomeEmailPlan().templateVariables()
+      TestFixtures.welcomeEmailPlan().templateData()
     );
 
     assertThatThrownBy(() -> renderer.render(plan))
       .isInstanceOf(IllegalArgumentException.class)
-      .hasMessage("Unknown email template: UNKNOWN_TEMPLATE");
+      .hasMessage("Template DEPOSIT_COMPLETED_EMAIL requires DepositCompletedEmailTemplateData");
   }
 }

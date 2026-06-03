@@ -21,6 +21,8 @@
         <java.version>17</java.version>
         <jjwt.version>0.12.5</jjwt.version>
         <mapstruct.version>1.6.3</mapstruct.version>
+        <!-- Keep shared modules resolvable even if child modules have their own versions -->
+        <fanpay.events.version>1.0.0-SNAPSHOT</fanpay.events.version>
     </properties>
 
     <dependencyManagement>
@@ -66,10 +68,17 @@
                 <artifactId>mapstruct</artifactId>
                 <version>${mapstruct.version}</version>
             </dependency>
+
+            <dependency>
+                <groupId>com.fanpay</groupId>
+                <artifactId>fanpay-events</artifactId>
+                <version>${fanpay.events.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
     <modules>
+        <module>fanpay-events</module>
         <module>identity-service</module>
         <module>gateway</module>
         <module>wallet-service</module>

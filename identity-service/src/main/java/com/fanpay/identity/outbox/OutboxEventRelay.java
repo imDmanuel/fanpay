@@ -1,5 +1,6 @@
 package com.fanpay.identity.outbox;
 
+import com.fanpay.events.FanpayEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -43,9 +44,6 @@ public class OutboxEventRelay {
   }
 
   private String resolveTopicFor(String eventType) {
-    return switch (eventType){
-      case "UserRegistered" -> "user.registered";
-      default -> throw new IllegalArgumentException("Unknown event type: " + eventType);
-    };
+    return FanpayEventType.fromEventType(eventType).topic();
   }
 }
