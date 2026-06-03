@@ -14,6 +14,7 @@ import com.fanpay.transaction.core.dto.WalletAccountResponse;
 import com.fanpay.transaction.core.exceptions.TransactionFailedException;
 import com.fanpay.transaction.outbox.DepositCompletedOutboxWriter;
 import com.fanpay.transaction.outbox.DepositFailedOutboxWriter;
+import com.fanpay.transaction.outbox.OutboxWriteGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -68,14 +69,18 @@ public class DepositService {
     } catch (Exception e) {
       String failureMessage = extractErrorMessage(e, "Failed to credit account");
       updateStatus(transaction, TransactionStatus.FAILED);
-      depositFailedOutboxWriter.write(transaction, failureMessage);
+      OutboxWriteGuard.run(
+        "deposit failed, transactionId=" + transaction.getId(),
+        () -> depositFailedOutboxWriter.write(transaction, failureMessage));
       throw new TransactionFailedException(failureMessage, e);
     }
 
     updateStatus(transaction, TransactionStatus.COMPLETED);
     transactionRepository.saveAndFlush(transaction);
 
-    depositCompletedOutboxWriter.write(transaction);
+    OutboxWriteGuard.run(
+      "deposit completed, transactionId=" + transaction.getId(),
+      () -> depositCompletedOutboxWriter.write(transaction));
 
     return transactionMapper.toResponse(transaction);
   }

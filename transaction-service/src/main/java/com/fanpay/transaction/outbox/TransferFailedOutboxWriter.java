@@ -41,12 +41,14 @@ public class TransferFailedOutboxWriter {
       failureReason
     );
 
-    JsonNode payload = objectMapper.valueToTree(event);
+    saveOutbox(transferId, FanpayEventType.TRANSFER_FAILED, objectMapper.valueToTree(event));
+  }
 
+  private void saveOutbox(UUID aggregateId, FanpayEventType eventType, JsonNode payload) {
     outboxEventRepository.save(OutboxEvent.builder()
       .id(UUID.randomUUID())
-      .aggregateId(senderTransaction.getId().toString())
-      .eventType(FanpayEventType.TRANSFER_FAILED.eventType())
+      .aggregateId(aggregateId.toString())
+      .eventType(eventType.eventType())
       .payload(payload)
       .published(false)
       .build());

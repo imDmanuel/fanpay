@@ -12,6 +12,7 @@ import com.fanpay.transaction.core.dto.TransactionResponse;
 import com.fanpay.transaction.core.dto.WalletAccountResponse;
 import com.fanpay.transaction.core.exceptions.TransactionFailedException;
 import com.fanpay.transaction.core.exceptions.TransactionNotFoundException;
+import com.fanpay.transaction.outbox.OutboxWriteGuard;
 import com.fanpay.transaction.outbox.TransferCompletedOutboxWriter;
 import com.fanpay.transaction.outbox.TransferFailedOutboxWriter;
 import com.fanpay.transaction.transfer.dto.TransferRequest;
@@ -115,7 +116,9 @@ public class TransferService {
     updateStatus(senderTransaction, TransactionStatus.COMPLETED);
     updateStatus(receiverTransaction, TransactionStatus.COMPLETED);
 
-    transferCompletedOutboxWriter.write(senderTransaction, receiverTransaction);
+    OutboxWriteGuard.run(
+      "transfer completed, transferGroupId=" + senderTransaction.getTransferGroupId(),
+      () -> transferCompletedOutboxWriter.write(senderTransaction, receiverTransaction));
 
     Transaction completed = transactionRepository
       .findById(senderTransaction.getId())
@@ -127,7 +130,9 @@ public class TransferService {
   private void markTransferFailed(Transaction senderTransaction, Transaction receiverTransaction, String failureMessage) {
     updateStatus(senderTransaction, TransactionStatus.FAILED);
     updateStatus(receiverTransaction, TransactionStatus.FAILED);
-    transferFailedOutboxWriter.write(senderTransaction, failureMessage);
+    OutboxWriteGuard.run(
+      "transfer failed, transferGroupId=" + senderTransaction.getTransferGroupId(),
+      () -> transferFailedOutboxWriter.write(senderTransaction, failureMessage));
   }
 
   private void updateStatus(Transaction transaction, TransactionStatus status) {

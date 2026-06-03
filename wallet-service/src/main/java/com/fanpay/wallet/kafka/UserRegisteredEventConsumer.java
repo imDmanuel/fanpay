@@ -1,5 +1,6 @@
 package com.fanpay.wallet.kafka;
 
+import com.fanpay.events.FanpayKafkaTopics;
 import com.fanpay.wallet.core.WalletService;
 import com.fanpay.wallet.core.exceptions.WalletExistsException;
 import com.fanpay.wallet.kafka.dto.UserRegisteredEvent;
@@ -15,7 +16,7 @@ public class UserRegisteredEventConsumer {
 
   private final WalletService walletService;
 
-  @KafkaListener(topics = "user.registered", groupId = "wallet-service")
+  @KafkaListener(topics = FanpayKafkaTopics.USER_REGISTERED, groupId = "wallet-service")
   public void onUserRegistered(UserRegisteredEvent event) {
     log.info("Received UserRegistered event for userId={}", event.userId());
 
