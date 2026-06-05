@@ -42,46 +42,45 @@ public class TransferService {
   public TransactionResponse initiateTransfer(UUID senderUserId, TransferRequest request) {
 
     Optional<Transaction> duplicateTransaction = transactionRepository
-      .findByUserIdAndTypeAndIdempotencyKey(senderUserId, TransactionType.TRANSFER, request.idempotencyKey());
+        .findByUserIdAndTypeAndIdempotencyKey(senderUserId, TransactionType.TRANSFER, request.idempotencyKey());
     if (duplicateTransaction.isPresent()) {
       return transactionMapper.toResponse(duplicateTransaction.get());
     }
 
     WalletAccountResponse senderAccount = walletClient.getAccountByUserIdAndCurrency(senderUserId, request.currency());
     WalletAccountResponse receiverAccount = walletClient.getAccountByUserIdAndCurrency(request.receiverUserId(),
-      request.currency());
+        request.currency());
 
     UUID transferGroupId = UUID.randomUUID();
 
     String metadata = serializeMetadata(Map.of(
-      "transferGroupId", transferGroupId.toString(),
-      "senderAccountId", senderAccount.id().toString(),
-      "receiverAccountId", receiverAccount.id().toString(),
-      "receiverUserId", request.receiverUserId().toString(),
-      "senderUserId", senderUserId.toString(),
-      "description", request.description() != null ? request.description() : ""
-    ));
+        "transferGroupId", transferGroupId.toString(),
+        "senderAccountId", senderAccount.id().toString(),
+        "receiverAccountId", receiverAccount.id().toString(),
+        "receiverUserId", request.receiverUserId().toString(),
+        "senderUserId", senderUserId.toString(),
+        "description", request.description() != null ? request.description() : ""));
 
     Transaction senderTransaction = Transaction.builder()
-      .userId(senderUserId)
-      .amount(request.amount())
-      .currency(request.currency())
-      .idempotencyKey(request.idempotencyKey())
-      .transferGroupId(transferGroupId)
-      .status(TransactionStatus.PENDING)
-      .type(TransactionType.TRANSFER)
-      .metadata(metadata)
-      .build();
+        .userId(senderUserId)
+        .amount(request.amount())
+        .currency(request.currency())
+        .idempotencyKey(request.idempotencyKey())
+        .transferGroupId(transferGroupId)
+        .status(TransactionStatus.PENDING)
+        .type(TransactionType.TRANSFER)
+        .metadata(metadata)
+        .build();
 
     Transaction receiverTransaction = Transaction.builder()
-      .userId(request.receiverUserId())
-      .amount(request.amount())
-      .currency(request.currency())
-      .transferGroupId(transferGroupId)
-      .status(TransactionStatus.PENDING)
-      .type(TransactionType.TRANSFER)
-      .metadata(metadata)
-      .build();
+        .userId(request.receiverUserId())
+        .amount(request.amount())
+        .currency(request.currency())
+        .transferGroupId(transferGroupId)
+        .status(TransactionStatus.PENDING)
+        .type(TransactionType.TRANSFER)
+        .metadata(metadata)
+        .build();
 
     transactionRepository.saveAndFlush(senderTransaction);
     transactionRepository.saveAndFlush(receiverTransaction);
@@ -103,7 +102,7 @@ public class TransferService {
         walletClient.creditAccount(senderAccount.id(), new CreditDebitRequest(request.amount()));
       } catch (Exception rollbackException) {
         String failureMessage = creditFailureMessage + ". Failed to reverse sender debit: "
-          + extractErrorMessage(rollbackException, "Rollback failed");
+            + extractErrorMessage(rollbackException, "Rollback failed");
         markTransferFailed(senderTransaction, receiverTransaction, failureMessage);
         throw new TransactionFailedException(failureMessage, rollbackException);
       }
@@ -117,22 +116,23 @@ public class TransferService {
     updateStatus(receiverTransaction, TransactionStatus.COMPLETED);
 
     OutboxWriteGuard.run(
-      "transfer completed, transferGroupId=" + senderTransaction.getTransferGroupId(),
-      () -> transferCompletedOutboxWriter.write(senderTransaction, receiverTransaction));
+        "transfer completed, transferGroupId=" + senderTransaction.getTransferGroupId(),
+        () -> transferCompletedOutboxWriter.write(senderTransaction, receiverTransaction));
 
     Transaction completed = transactionRepository
-      .findById(senderTransaction.getId())
-      .orElseThrow(() -> new TransactionNotFoundException(senderTransaction.getId()));
+        .findById(senderTransaction.getId())
+        .orElseThrow(() -> new TransactionNotFoundException(senderTransaction.getId()));
 
     return transactionMapper.toResponse(completed);
   }
 
-  private void markTransferFailed(Transaction senderTransaction, Transaction receiverTransaction, String failureMessage) {
+  private void markTransferFailed(Transaction senderTransaction, Transaction receiverTransaction,
+      String failureMessage) {
     updateStatus(senderTransaction, TransactionStatus.FAILED);
     updateStatus(receiverTransaction, TransactionStatus.FAILED);
     OutboxWriteGuard.run(
-      "transfer failed, transferGroupId=" + senderTransaction.getTransferGroupId(),
-      () -> transferFailedOutboxWriter.write(senderTransaction, failureMessage));
+        "transfer failed, transferGroupId=" + senderTransaction.getTransferGroupId(),
+        () -> transferFailedOutboxWriter.write(senderTransaction, failureMessage));
   }
 
   private void updateStatus(Transaction transaction, TransactionStatus status) {

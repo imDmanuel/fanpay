@@ -1,0 +1,14 @@
+spring:
+  task:
+    scheduling:
+      enabled: false
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      wallet-service:
+        wait-duration-in-open-state: 2s
+        permitted-number-of-calls-in-half-open-state: 1
+      identity-service:
+        wait-duration-in-open-state: 2s
+        permitted-number-of-calls-in-half-open-state: 1

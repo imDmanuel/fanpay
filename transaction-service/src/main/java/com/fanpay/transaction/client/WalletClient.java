@@ -14,22 +14,22 @@ import com.fanpay.transaction.client.dto.OperationResponse;
 import com.fanpay.transaction.common.Currency;
 import com.fanpay.transaction.core.dto.WalletAccountResponse;
 
-@FeignClient(name = "wallet-service", url = "http://localhost:8082")
+@FeignClient(name = "wallet-service", url = "${fanpay.services.wallet-url:http://localhost:8082}", fallbackFactory = WalletClientFallbackFactory.class)
 public interface WalletClient {
 
-        @GetMapping("/api/v1/wallet/internal/accounts")
-        WalletAccountResponse getAccountByUserIdAndCurrency(
-                        @RequestHeader("X-User-Id") UUID userId,
-                        @RequestHeader Currency currency);
+  @GetMapping("/api/v1/wallet/internal/accounts")
+  WalletAccountResponse getAccountByUserIdAndCurrency(
+    @RequestHeader("X-User-Id") UUID userId,
+    @RequestHeader Currency currency);
 
-        @PostMapping("/api/v1/wallet/internal/accounts/{accountId}/debit")
-        OperationResponse debitAccount(
-                        @PathVariable UUID accountId,
-                        @RequestBody CreditDebitRequest request);
+  @PostMapping("/api/v1/wallet/internal/accounts/{accountId}/debit")
+  OperationResponse debitAccount(
+    @PathVariable UUID accountId,
+    @RequestBody CreditDebitRequest request);
 
-        @PostMapping("/api/v1/wallet/internal/accounts/{accountId}/credit")
-        OperationResponse creditAccount(
-                        @PathVariable UUID accountId,
-                        @RequestBody CreditDebitRequest request);
+  @PostMapping("/api/v1/wallet/internal/accounts/{accountId}/credit")
+  OperationResponse creditAccount(
+    @PathVariable UUID accountId,
+    @RequestBody CreditDebitRequest request);
 
 }

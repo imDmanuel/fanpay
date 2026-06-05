@@ -1,0 +1,91 @@
+# Circuit breaker recommendations (transaction-service)
+
+Reference for Fanpay `transaction-service` Feign + Resilience4j setup.
+
+## What we implemented (done)
+
+- **Feign circuit breaker** via `spring-cloud-starter-circuitbreaker-resilience4j`
+- **Enable integration** in `application.yaml`:
+  - `spring.cloud.openfeign.circuitbreaker.enabled: true`
+  - `spring.cloud.openfeign.circuitbreaker.group.enabled: true`
+- **Fallback factories**: `WalletClientFallbackFactory`, `IdentityClientFallbackFactory` — 503 when infrastructure fails or circuit is open; **rethrows 4xx** so business errors reach `TransferService` / `DepositService`
+- **Service URLs** via `fanpay.services.wallet-url` and `fanpay.services.identity-url`
+- **Per-client Feign timeouts** under `feign.client.config.wallet-service` / `identity-service`
+- **Resilience4j config** keyed to `@FeignClient` names:
+  - `resilience4j.circuitbreaker.instances.wallet-service`
+  - `resilience4j.circuitbreaker.instances.identity-service`
+  - `minimum-number-of-calls: 5`
+  - `record-failure-predicate: FeignInfrastructureFailurePredicate` (4xx business errors do not trip the breaker)
+- **`FeignCircuitBreakerConfig`**: shared breaker id per client + state transition logs at INFO
+- **Integration tests**: `FeignClientResilienceIntegrationTest` (Testcontainers + WireMock)
+- **No** `@CircuitBreaker` on `TransferService` / `DepositService`
+
+Config and fallbacks live in **transaction-service** (the caller), not in wallet-service or identity-service.
+
+## Group mode + shared breaker id
+
+`group.enabled: true` shares executor and config fallback per Feign client name.
+
+`CircuitBreakerNameResolver` returns `feignClientName`, so breaker **state** is shared per client (`wallet-service`, `identity-service`).
+
+## Verified
+
+Manual deposit test (wallet down, fresh idempotency keys) and automated tests cover:
+
+| Scenario | Test |
+|----------|------|
+| Fallback + circuit opens | `depositOpensWalletCircuitWhenServiceUnavailable` |
+| Transfer with wallet down | `transferReturns503WhenWalletUnavailable` |
+| HALF_OPEN → CLOSED recovery | `walletCircuitRecoversAfterHalfOpenProbe` |
+| 422 insufficient funds does not open circuit | `walletBusinessClientErrorsDoNotOpenCircuit` |
+| Identity circuit | `identityCircuitOpensWhenServiceUnavailable` |
+
+Run tests (requires Docker for Testcontainers):
+
+```powershell
+cd transaction-service
+.\mvnw.cmd test
+```
+
+**Manual testing:** use a **new `idempotencyKey`** per request so duplicate-deposit short-circuit does not skip Feign calls.
+
+## Optional tuning (later)
+
+| Item | Purpose |
+|------|---------|
+| Actuator `/actuator/circuitbreakers` | Visibility without logs |
+| Split YAML via `spring.config.import` | Organization only |
+| Feign retry (not configured) | See `FEIGN_RETRY_GUIDE.md` — YAML alone does not wire retries |
+
+## Application / service-level `@CircuitBreaker` — skip
+
+Avoid on `initiateTransfer` / `deposit` — wraps DB, outbox, and multiple Feign calls in one breaker.
+
+## Troubleshooting
+
+**503 + `Wallet service is currently unavailable`** — fallback works on any failed call, not only when OPEN.
+
+| Symptom | Likely cause |
+|---------|----------------|
+| Breaker never opens | Same `idempotencyKey` reused |
+| Breaker never opens | DevTools restart resets in-memory state |
+| OPEN but same 503 message | Expected; look for `NOT_PERMITTED` or state transition logs |
+
+**Temporary debug logging:**
+
+```yaml
+logging:
+  level:
+    io.github.resilience4j.circuitbreaker: DEBUG
+    org.springframework.cloud.openfeign: DEBUG
+```
+
+## Related files
+
+- `src/main/resources/application.yaml`
+- `config/FeignCircuitBreakerConfig.java`
+- `config/FeignInfrastructureFailurePredicate.java`
+- `src/test/java/.../FeignClientResilienceIntegrationTest.java`
+- `client/WalletClient.java`, `client/IdentityClient.java`
+- `client/WalletClientFallbackFactory.java`, `client/IdentityClientFallbackFactory.java`
+- `client/FeignClientErrors.java`

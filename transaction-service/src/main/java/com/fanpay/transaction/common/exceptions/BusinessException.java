@@ -1,7 +1,9 @@
 package com.fanpay.transaction.common.exceptions;
 
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+@Getter
 public abstract class BusinessException extends RuntimeException {
     private final HttpStatus status;
 
@@ -15,7 +17,4 @@ public abstract class BusinessException extends RuntimeException {
         this.status = status;
     }
 
-    public HttpStatus getStatus() {
-        return status;
-    }
 }
