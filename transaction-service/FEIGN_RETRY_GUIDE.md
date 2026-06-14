@@ -1,5 +1,8 @@
 # Feign + Resilience4j retry guide (transaction-service)
 
+> **Status: TODO (deferred)** — Not implemented. Bulkhead is next; see `FEIGN_BULKHEAD_PLAN.md`.
+> When retry is added, use **Option C** via the shared `FeignResilienceCapability` (same Feign hook as bulkhead).
+
 Use this when you are ready to add **working** retries with exponential backoff on `WalletClient` and `IdentityClient`.
 
 ## Why YAML alone did not work
@@ -169,5 +172,6 @@ No extra dependency for Option A/C. Option B uses Feign core only.
 
 ## Related docs
 
-- `CIRCUIT_BREAKER.md` — what is implemented today
+- `CIRCUIT_BREAKER.md` — what is implemented today + resilience roadmap
+- `FEIGN_BULKHEAD_PLAN.md` — next implementation (bulkhead before retry)
 - `FeignClientResilienceIntegrationTest` — patterns for WireMock + Testcontainers

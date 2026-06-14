@@ -13,6 +13,9 @@ import org.springframework.context.annotation.Configuration;
 /**
  * One circuit breaker per Feign client (wallet-service, identity-service) so YAML instance
  * config and open/half-open state apply to all methods on that client.
+ *
+ * <p>Next: bulkhead via {@code FeignResilienceCapability} — see {@code FEIGN_BULKHEAD_PLAN.md}.
+ * Retry is deferred — see {@code FEIGN_RETRY_GUIDE.md} (TODO).
  */
 @Configuration
 @Slf4j

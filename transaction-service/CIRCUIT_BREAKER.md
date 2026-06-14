@@ -49,13 +49,21 @@ cd transaction-service
 
 **Manual testing:** use a **new `idempotencyKey`** per request so duplicate-deposit short-circuit does not skip Feign calls.
 
+## Resilience roadmap
+
+| Pattern | Status | Doc |
+|---------|--------|-----|
+| Circuit breaker | **Done** | This file |
+| Bulkhead | **Planned (next)** | `FEIGN_BULKHEAD_PLAN.md` |
+| Retry | **TODO (deferred)** | `FEIGN_RETRY_GUIDE.md` — Option C via `FeignResilienceCapability` |
+| Rate limiter / time limiter | Not planned | — |
+
 ## Optional tuning (later)
 
 | Item | Purpose |
 |------|---------|
 | Actuator `/actuator/circuitbreakers` | Visibility without logs |
 | Split YAML via `spring.config.import` | Organization only |
-| Feign retry (not configured) | See `FEIGN_RETRY_GUIDE.md` — YAML alone does not wire retries |
 
 ## Application / service-level `@CircuitBreaker` — skip
 
