@@ -67,6 +67,14 @@ resilience4j:
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
         record-failure-predicate: com.fanpay.transaction.config.FeignInfrastructureFailurePredicate
+  bulkhead:
+    instances:
+      wallet-service:
+        max-concurrent-calls: 25
+        max-wait-duration: 0
+      identity-service:
+        max-concurrent-calls: 10
+        max-wait-duration: 0
 
 fanpay:
   services:
@@ -76,5 +84,6 @@ fanpay:
 logging:
   level:
     com.fanpay.transaction.config.FeignCircuitBreakerConfig: INFO
+    com.fanpay.transaction.config.FeignResilienceConfig: INFO
   pattern:
     console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%5p) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%X{requestId}]){yellow} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"

@@ -1,6 +1,6 @@
 # Feign bulkhead implementation plan (transaction-service)
 
-**Status: planned (next)** — Circuit breaker is done; retry is deferred (`FEIGN_RETRY_GUIDE.md`).
+**Status: implemented** — see `FeignResilienceCapability`, `FeignResilienceConfig`, and bulkhead tests in `FeignClientResilienceIntegrationTest`.
 
 ## Goal
 
@@ -108,7 +108,8 @@ Test profile (`application-test.yaml`): use **low** `max-concurrent-calls` (e.g.
 
 ## Dependencies
 
-No new Maven dependencies. `spring-cloud-starter-circuitbreaker-resilience4j` already brings Resilience4j bulkhead on the classpath.
+- `spring-cloud-starter-circuitbreaker-resilience4j` — Feign circuit breaker (existing)
+- `resilience4j-spring-boot3` — `BulkheadRegistry` + YAML binding for bulkhead instances
 
 ## Verification
 

@@ -1,9 +1,33 @@
 # Feign + Resilience4j retry guide (transaction-service)
 
-> **Status: TODO (deferred)** — Not implemented. Bulkhead is next; see `FEIGN_BULKHEAD_PLAN.md`.
-> When retry is added, use **Option C** via the shared `FeignResilienceCapability` (same Feign hook as bulkhead).
+> **Status: TODO (deferred)** — Not implemented. Bulkhead is done via `FeignResilienceCapability`.
+> When retry is added, extend the same capability (see **Retry safety prerequisites** below).
 
 Use this when you are ready to add **working** retries with exponential backoff on `WalletClient` and `IdentityClient`.
+
+## Retry safety prerequisites
+
+Before enabling Feign-level retry on **write** calls (`creditAccount`, `debitAccount`):
+
+1. **Wallet idempotency** — `CreditDebitRequest` is amount-only; wallet credit/debit has no idempotency key. Retrying POST after an ambiguous timeout can **double-ledger**.
+2. **API idempotency ≠ Feign retry** — transaction-service `idempotencyKey` protects **client replays** of `deposit()` / `initiateTransfer()`, not internal retries of a single in-flight `creditAccount`.
+3. **Deposit flow** — saves PENDING before credit; a timeout after wallet succeeded but before response returns is unsafe to blind-retry.
+4. **Transfer flow** — debit/credit/rollback chain makes write retries especially risky.
+
+**Safe rollout options when implementing retry:**
+
+- Retry **GET only** (`getAccountByUserIdAndCurrency`) until wallet supports idempotency keys on credit/debit, **or**
+- Add wallet-side idempotency first, then enable retry on writes with keys derived from `transactionId`.
+
+**Decorator order** (extend existing capability):
+
+```
+Bulkhead → Retry → CircuitBreaker → HTTP → FallbackFactory
+```
+
+**Do not retry:** `BulkheadFullException`, `CallNotPermittedException`, `ServiceUnavailableException`, 4xx `FeignException`. Add `Retryer.NEVER_RETRY` Feign bean to disable Feign built-in retry.
+
+**Circuit breaker:** verify one logical failure after exhausted retries counts as **one** CB failure (integration test when retry lands).
 
 ## Why YAML alone did not work
 

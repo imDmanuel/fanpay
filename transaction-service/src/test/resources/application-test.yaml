@@ -12,3 +12,11 @@ resilience4j:
       identity-service:
         wait-duration-in-open-state: 2s
         permitted-number-of-calls-in-half-open-state: 1
+  bulkhead:
+    instances:
+      wallet-service:
+        max-concurrent-calls: 2
+        max-wait-duration: 0
+      identity-service:
+        max-concurrent-calls: 2
+        max-wait-duration: 0

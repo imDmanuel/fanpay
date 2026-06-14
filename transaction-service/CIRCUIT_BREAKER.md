@@ -17,6 +17,8 @@ Reference for Fanpay `transaction-service` Feign + Resilience4j setup.
   - `minimum-number-of-calls: 5`
   - `record-failure-predicate: FeignInfrastructureFailurePredicate` (4xx business errors do not trip the breaker)
 - **`FeignCircuitBreakerConfig`**: shared breaker id per client + state transition logs at INFO
+- **`FeignResilienceCapability` + `FeignResilienceConfig`**: semaphore bulkhead per Feign client (`Bulkhead → CircuitBreaker → HTTP`)
+- **`resilience4j.bulkhead.instances`**: `wallet-service` (25), `identity-service` (10); test profile uses 2 for saturation tests
 - **Integration tests**: `FeignClientResilienceIntegrationTest` (Testcontainers + WireMock)
 - **No** `@CircuitBreaker` on `TransferService` / `DepositService`
 
@@ -39,6 +41,8 @@ Manual deposit test (wallet down, fresh idempotency keys) and automated tests co
 | HALF_OPEN → CLOSED recovery | `walletCircuitRecoversAfterHalfOpenProbe` |
 | 422 insufficient funds does not open circuit | `walletBusinessClientErrorsDoNotOpenCircuit` |
 | Identity circuit | `identityCircuitOpensWhenServiceUnavailable` |
+| Bulkhead happy path | `walletBulkheadDoesNotBreakHappyPath` |
+| Bulkhead saturation → 503 | `walletBulkheadRejectsWhenSaturated` |
 
 Run tests (requires Docker for Testcontainers):
 
@@ -54,9 +58,17 @@ cd transaction-service
 | Pattern | Status | Doc |
 |---------|--------|-----|
 | Circuit breaker | **Done** | This file |
-| Bulkhead | **Planned (next)** | `FEIGN_BULKHEAD_PLAN.md` |
-| Retry | **TODO (deferred)** | `FEIGN_RETRY_GUIDE.md` — Option C via `FeignResilienceCapability` |
+| Bulkhead | **Done** | `FEIGN_BULKHEAD_PLAN.md`, `FeignResilienceCapability` |
+| Retry | **TODO (deferred)** | `FEIGN_RETRY_GUIDE.md` — extend `FeignResilienceCapability` |
 | Rate limiter / time limiter | Not planned | — |
+
+## Call flow (Feign)
+
+```
+Bulkhead → CircuitBreaker → HTTP → FallbackFactory (on failure)
+```
+
+Bulkhead rejections and circuit-open calls both surface as 503 via `WalletClientFallbackFactory` / `IdentityClientFallbackFactory`.
 
 ## Optional tuning (later)
 
@@ -92,6 +104,7 @@ logging:
 
 - `src/main/resources/application.yaml`
 - `config/FeignCircuitBreakerConfig.java`
+- `config/FeignResilienceCapability.java`, `config/FeignResilienceConfig.java`
 - `config/FeignInfrastructureFailurePredicate.java`
 - `src/test/java/.../FeignClientResilienceIntegrationTest.java`
 - `client/WalletClient.java`, `client/IdentityClient.java`

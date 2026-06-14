@@ -22,7 +22,12 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import com.github.tomakehurst.wiremock.WireMockServer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -153,6 +158,42 @@ class FeignClientResilienceIntegrationTest {
   }
 
   @Test
+  void walletBulkheadDoesNotBreakHappyPath() {
+    stubWalletHappyPath();
+
+    UUID userId = UUID.randomUUID();
+    ResponseEntity<String> response = deposit(userId, "bulkhead-happy-1");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  void walletBulkheadRejectsWhenSaturated() {
+    stubWalletHappyPathWithSlowAccountLookup();
+
+    UUID userId = UUID.randomUUID();
+    ExecutorService executor = Executors.newFixedThreadPool(3);
+    try {
+      List<CompletableFuture<ResponseEntity<String>>> futures = new ArrayList<>();
+      for (int i = 0; i < 3; i++) {
+        String idempotencyKey = "bulkhead-saturated-" + i;
+        futures.add(CompletableFuture.supplyAsync(() -> deposit(userId, idempotencyKey), executor));
+      }
+
+      CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+
+      long serviceUnavailableCount = futures.stream()
+          .map(CompletableFuture::join)
+          .filter(response -> response.getStatusCode() == HttpStatus.SERVICE_UNAVAILABLE)
+          .count();
+
+      assertThat(serviceUnavailableCount).isGreaterThanOrEqualTo(1);
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
   void identityCircuitOpensWhenServiceUnavailable() {
     wireMock.stubFor(get(urlPathMatching("/api/v1/internal/users/.*"))
         .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
@@ -189,6 +230,27 @@ class FeignClientResilienceIntegrationTest {
     wireMock.stubFor(post(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/debit"))
         .atPriority(2)
         .willReturn(okJson("{\"message\":\"debited\"}")));
+  }
+
+  private void stubWalletHappyPathWithSlowAccountLookup() {
+    String accountBody = """
+        {
+          "id": "%s",
+          "currency": "USD",
+          "balance": 100.00,
+          "createdAt": "2026-01-01T00:00:00Z"
+        }
+        """.formatted(ACCOUNT_ID);
+
+    wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
+        .willReturn(aResponse()
+            .withStatus(200)
+            .withHeader("Content-Type", "application/json")
+            .withBody(accountBody)
+            .withFixedDelay(2_000)));
+    wireMock.stubFor(post(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit"))
+        .atPriority(2)
+        .willReturn(okJson("{\"message\":\"credited\"}")));
   }
 
   private ResponseEntity<String> deposit(UUID userId, String idempotencyKey) {
