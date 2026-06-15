@@ -1,31 +1,35 @@
 # Notification Service Overview
 
-This document explains how the `notification-service` works: architecture, end-to-end flow, fan-out vs routing, and extension points. For a step-by-step walkthrough of the email path, see [EMAIL_SERVICE_FLOW.md](./EMAIL_SERVICE_FLOW.md).
+This document explains how the `notification-service` works after the Phase 1–6 refactor: multi-channel delivery, typed Kafka ingress, per-channel content, resilience, REST/SSE APIs, and extension points.
 
 ## Purpose and role
 
-The notification microservice is **event-driven**: it listens for domain events on Kafka, decides **what** to send (email today), **persists** each attempt in PostgreSQL, and **delivers** via channel handlers. It does not expose business HTTP APIs for sending mail; its main entry point is Kafka consumption.
+The notification microservice is **event-driven**: it listens for domain events on Kafka, plans **what** to send across **EMAIL**, **IN_APP**, and **PUSH** channels, **persists** each attempt in PostgreSQL, and **delivers** via channel handlers. It also exposes REST APIs for the in-app inbox, SSE streaming, and device token registration.
 
-Design goal: separate three concerns:
+Design goal: separate four concerns:
 
 | Concern | Layer | Question answered |
-|--------|--------|---------------------|
-| Something happened | `event/` + `consumer/` | What event is this? |
-| What to send | `NotificationPlan` | Which channel, template, recipient data? |
-| How to deliver | `core/` + `email/` | Persist, dispatch, render, SMTP |
+|--------|--------|-------------------|
+| Something happened | `kafka/` + `dto/` | What event is this? |
+| What to send | `core/NotificationService` | Which channels, template, recipient, expiry? |
+| Channel content | `email/`, `inapp/`, `push/` renderers | Per-channel title, body, deep link at send time |
+| How to deliver | `core/` + channel packages | Persist, dispatch, channel-specific send |
 
 ## Package map
 
 | Package | Responsibility |
 |---------|----------------|
-| `consumer` | Kafka listeners (thin adapters) |
+| `kafka` | Typed Kafka listeners (one method per topic) |
 | `dto` | Deserialized event payloads |
-| `event` | Event → `NotificationPlan` mapping |
-| `core` | Orchestration, DB, channel dispatch |
-| `email` | Templates + JavaMail |
-| `config` | Kafka error handling / DLT |
+| `planning` | `ExpiryRules` (channel TTL) |
+| `content` | Shared `NotificationContent`, `NotificationTemplateKey`, `PayloadDeserializer` |
+| `core` | `NotificationService` planning + orchestration, DB, dispatch, retry |
+| `email` | JavaMail delivery with Spring Retry + email content renderer |
+| `inapp` | DB persistence + SSE publisher + REST inbox API + in-app content renderer |
+| `push` | Device tokens + mock push provider + push content renderer |
+| `config` | Kafka error handling, retry, Jackson |
 
-Stack: Spring Boot Web, Kafka, JPA/PostgreSQL, JavaMail.
+Stack: Spring Boot Web, Kafka, JPA/PostgreSQL, JavaMail, SSE.
 
 ## Where it sits in the platform
 
@@ -42,82 +46,161 @@ flowchart TB
     MD[MailDev SMTP :1025 / UI :1080]
   end
 
+  subgraph clients [Clients]
+    GW[API Gateway :8080]
+    APP[Web / mobile app]
+  end
+
   subgraph ns [notification-service :8084]
-    C[consumer]
+    KC[NotificationKafkaConsumer]
     S[NotificationService]
-    DB[(notifications table)]
-    E[email channel]
+    DB[(notifications + device_tokens)]
+    D[NotificationDispatcher]
+    E[Email]
+    I[InApp + SSE]
+    PU[Mock Push]
   end
 
   IS -->|outbox relay| K
   TS -->|outbox relay| K
-  K -->|user.registered deposit.* transfer.*| C
-  C --> S
+  K -->|user.registered deposit.* transfer.*| KC
+  KC -->|onXxx typed| S
   S --> DB
-  S --> E
+  S --> D
+  D --> E
+  D --> I
+  D --> PU
   E --> MD
+  APP --> GW
+  GW -->|/api/v1/notifications/**| I
 ```
 
-**Wired today:**
+## Channels and fan-out
 
-| Event | Topic | Emails |
-|-------|-------|--------|
-| `UserRegistered` | `user.registered` | 1 welcome |
-| `DepositCompleted` | `deposit.completed` | 1 deposit confirmation |
-| `DepositFailed` | `deposit.failed` | 1 deposit failure (includes reason) |
-| `TransferCompleted` | `transfer.completed` | 2 (sent + received; fan-out in handler) |
-| `TransferFailed` | `transfer.failed` | 1 failure email to sender only |
+| Event | Topics | Plans per user | Channels |
+|-------|--------|----------------|----------|
+| `UserRegistered` | `user.registered` | 1 | EMAIL + IN_APP |
+| `DepositCompleted` | `deposit.completed` | 1 | EMAIL + IN_APP + PUSH |
+| `DepositFailed` | `deposit.failed` | 1 | EMAIL + IN_APP + PUSH |
+| `TransferCompleted` | `transfer.completed` | 2 users | EMAIL + IN_APP + PUSH each (6 plans total) |
+| `TransferFailed` | `transfer.failed` | 1 (sender) | EMAIL + IN_APP + PUSH |
 
-Upstream: identity and transaction services use transactional outbox + `OutboxEventRelay` (5s poll).
+`NotificationService` expands one logical notification into per-channel plans with channel-specific `expiresAt` from `ExpiryRules`.
 
-## End-to-end flow (UserRegistered)
+## Per-channel content renderers
+
+Each channel owns its renderer — no shared facade with a `channel` switch:
+
+| Channel | Interface | Implementation |
+|---------|-----------|----------------|
+| EMAIL | `EmailNotificationContentRenderer` | `DefaultEmailNotificationContentRenderer` |
+| IN_APP | `InAppNotificationContentRenderer` | `DefaultInAppNotificationContentRenderer` |
+| PUSH | `PushNotificationContentRenderer` | `DefaultPushNotificationContentRenderer` |
+
+Shared types live in `content/`: `NotificationContent`, `NotificationTemplateKey`, and `PayloadDeserializer` (JSON payload → event DTO).
+
+Channel handlers inject their own renderer and call `render(templateKey, payload)` at send time. EMAIL and PUSH re-render on retry from stored `templateKey + payload`; IN_APP persists rendered `title`/`body`/`deepLink` for the inbox.
+
+## End-to-end flow
 
 ```mermaid
 sequenceDiagram
-  participant Kafka as Kafka user.registered
-  participant Consumer as UserRegisteredEventConsumer
+  participant Kafka
+  participant Consumer as NotificationKafkaConsumer
   participant Service as NotificationService
-  participant Router as NotificationEventRouter
-  participant Handler as UserRegisteredNotificationEventHandler
+  participant Delivery as NotificationDeliveryService
   participant Repo as NotificationRepository
   participant Dispatcher as NotificationDispatcher
   participant Email as EmailNotificationService
-  participant Renderer as DefaultEmailTemplateRenderer
-  participant Provider as JavaMailEmailProvider
-  participant SMTP as MailDev :1025
+  participant InApp as InAppNotificationService
+  participant Push as PushNotificationService
 
-  Kafka->>Consumer: UserRegisteredEvent JSON
-  Consumer->>Service: handle(event)
-  Service->>Router: route(event)
-  Router->>Handler: plan(event)
-  Handler-->>Service: List NotificationPlan
+  Kafka->>Consumer: domain event JSON
+  Consumer->>Service: onXxx(event)
+  Service->>Service: plan channels
 
-  loop each plan
-    Service->>Repo: duplicate check
-    alt not duplicate
+  loop each plan (isolated try/catch)
+    Service->>Repo: find existing by idempotency key
+    alt new or FAILED/RETRYING
       Service->>Repo: save PENDING
-      Service->>Repo: save PROCESSING
-      Service->>Dispatcher: dispatch
-      Dispatcher->>Email: send
-      Email->>Renderer: render(plan)
-      Email->>Provider: send(EmailMessage)
-      Provider->>SMTP: SimpleMailMessage
-      Service->>Repo: save SENT + sentAt
-    else duplicate
+      Service->>Delivery: deliver
+      Delivery->>Delivery: check expiry
+      Delivery->>Repo: PROCESSING
+      Delivery->>Dispatcher: dispatch
+      alt EMAIL
+        Dispatcher->>Email: render + send via JavaMail
+      else IN_APP
+        Dispatcher->>InApp: render, persist inbox fields, SSE
+      else PUSH
+        Dispatcher->>Push: render or SKIPPED if no tokens
+      end
+      Delivery->>Repo: SENT / FAILED / SKIPPED / EXPIRED
+    else SENT/PROCESSING/SKIPPED/EXPIRED
       Service-->>Service: skip
     end
   end
 ```
 
-### Flow steps
+## Status lifecycle
 
-1. **Kafka entry** — `UserRegisteredEventConsumer` listens on `user.registered`, forwards to `NotificationService.handle(event)`.
-2. **Event routing** — `NotificationEventRouter` finds the handler whose `eventClass()` matches the event; handler returns `List<NotificationPlan>`.
-3. **Core orchestration** — For each plan: idempotency check → persist `PENDING` → `PROCESSING` → dispatch → `SENT` or `FAILED`.
-4. **Channel dispatch** — `NotificationDispatcher` looks up `NotificationChannelHandler` by `notification.getChannel()`.
-5. **Email** — `EmailNotificationService` renders via `DefaultEmailTemplateRenderer`, sends via `JavaMailEmailProvider` → MailDev.
+```mermaid
+stateDiagram-v2
+  [*] --> PENDING
+  PENDING --> PROCESSING
+  PROCESSING --> SENT
+  PROCESSING --> FAILED
+  PROCESSING --> SKIPPED
+  PENDING --> EXPIRED
+  PROCESSING --> EXPIRED
+  FAILED --> RETRYING
+  RETRYING --> SENT
+  RETRYING --> FAILED
+  FAILED --> EXPIRED
+```
 
-### Configuration (local)
+| Status | Meaning |
+|--------|---------|
+| `PENDING` | Row created, delivery not started |
+| `PROCESSING` | Channel handler invoked |
+| `SENT` | Delivered successfully |
+| `FAILED` | Delivery error; eligible for Kafka redelivery or scheduled retry |
+| `RETRYING` | Scheduled retry in progress |
+| `SKIPPED` | Push with no device tokens, or email retry skipped because IN_APP already read |
+| `EXPIRED` | Past `expiresAt` before delivery or during scheduled retry |
+
+## Idempotency and retry
+
+**Duplicate key:** `(userId, channel, eventType, referenceId)`.
+
+Status-aware behavior:
+
+- **SENT / PROCESSING / SKIPPED / EXPIRED** → skip (no duplicate send)
+- **FAILED / RETRYING** → reuse row and attempt delivery again (fixes the old bug where any existing row blocked retries)
+
+**Resilience layers:**
+
+1. **Per-plan isolation** — one channel failure does not block other plans in the same Kafka message
+2. **Spring Retry** — `@Retryable` on `JavaMailEmailProvider` for transient SMTP errors (3 attempts, 500ms exponential backoff)
+3. **Kafka error handler** — 3 retries + DLT topics (`{topic}.DLT`)
+4. **Scheduled retry** — `FailedNotificationRetryJob` every 60s retries FAILED email rows (max 3 attempts)
+5. **Cross-channel dedup (optional)** — scheduled email retry skipped if matching IN_APP notification was already read
+6. **TTL / expiry** — EMAIL 24h; PUSH 15–60m by event type; IN_APP no expiry
+
+## REST and SSE APIs
+
+All routes are exposed via gateway at `/api/v1/notifications/**` → `notification-service:8084`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/api/v1/notifications` | Paginated IN_APP inbox (`X-User-Id` header) |
+| `GET` | `/api/v1/notifications/stream` | SSE stream for real-time IN_APP updates |
+| `PATCH` | `/api/v1/notifications/{id}/read` | Mark notification read |
+| `POST` | `/api/v1/notifications/device-tokens` | Register push device token |
+| `DELETE` | `/api/v1/notifications/device-tokens/{token}` | Unregister token |
+
+**SSE pattern:** connect → heartbeat → reconnect on disconnect → poll inbox since last seen as fallback. DB is source of truth; SSE is best-effort.
+
+## Configuration (local)
 
 | Resource | Value |
 |----------|--------|
@@ -126,92 +209,30 @@ sequenceDiagram
 | Kafka | `localhost:9092`, group `notification-service` |
 | SMTP | `localhost:1025` (MailDev) |
 | Mail UI | http://localhost:1080 |
-| Kafka UI | http://localhost:8090 |
+| Gateway | http://localhost:8080 |
 
-**Kafka JSON types:** `application.yml` only sets shared deserializer settings (`JsonDeserializer`, trusted packages). Each `@KafkaListener` declares its own `spring.json.value.default.type` so every topic maps to the correct DTO (no producer type headers required).
-
-## Fan-out vs routing (important)
-
-These are **two different steps**. The router does **not** fan out to channels.
-
-| Step | Component | What it decides |
-|------|-----------|-----------------|
-| **Event routing** | `NotificationEventRouter` | Which `NotificationEventHandler` understands this event type |
-| **Fan-out (definition)** | `NotificationEventHandler.plan()` | How many notifications to create (list of plans, each with a `channel`) |
-| **Fan-out (execution)** | `NotificationService.handle()` | Loop: one `handlePlan()` per plan |
-| **Channel dispatch** | `NotificationDispatcher` | For **one** plan, which `NotificationChannelHandler` to call |
-
-```mermaid
-flowchart TB
-  E[One Kafka event] --> R[NotificationEventRouter]
-  R --> H[One NotificationEventHandler]
-  H --> P1[Plan: EMAIL]
-  H --> P2[Plan: SMS]
-  H --> P3[Plan: PUSH]
-  P1 --> NS[NotificationService loop]
-  P2 --> NS
-  P3 --> NS
-  NS --> D[NotificationDispatcher per plan]
-  D --> E1[EmailNotificationService]
-  D --> S1[SmsNotificationService - future]
-  D --> P1h[PushNotificationService - future]
-```
-
-### Where fan-out happens
-
-1. **Declared** in `NotificationEventHandler.plan()` — return multiple `NotificationPlan` objects with different `NotificationChannel` values.
-2. **Executed** in `NotificationService` — `for (NotificationPlan plan : plans) { handlePlan(plan); }`.
-3. **Channel picked** per plan in `NotificationDispatcher` — `handlers.get(notification.getChannel())`.
-
-### What exists today
-
-- `UserRegistered`, `DepositCompleted`, `DepositFailed`, and `TransferFailed` handlers return one email plan each.
-- `TransferCompleted` handler returns **two** plans (sender + receiver) from one Kafka message.
-- `TransferFailed` notifies the sender only (one plan per Kafka message).
-- Only `EmailNotificationService` is registered.
-
-### Example (future): email + SMS on registration
-
-```java
-return List.of(
-  new NotificationPlan(..., NotificationChannel.EMAIL, ...),
-  new NotificationPlan(..., NotificationChannel.SMS, ...)
-);
-```
-
-Router still picks one handler. The service loop runs twice. Dispatcher routes each plan to the matching channel handler.
-
-## Idempotency
-
-Duplicate key: `(userId, channel, eventType, referenceId)`.
-
-Skips send if a row already exists. For welcome email, `referenceId` is typically the user id (one welcome email per user).
-
-**Reference IDs:** `DepositCompleted` and `DepositFailed` use `transactionId`. `TransferCompleted` uses `transferId` (= `transfer_group_id` shared by sender/receiver ledger rows) with `:sent` / `:received` suffixes (via `TransferReferenceIds`) so both parties get distinct idempotent keys. `TransferFailed` uses the same `transferId` (sender only).
-
-**Shared constants:** Event type strings and Kafka topic names live in the `fanpay-events` module (`FanpayEventType`, `FanpayKafkaTopics`). DTOs remain per-service with aligned JSON shapes.
-
-## Kafka resilience
-
-`KafkaConfig` provides 3 retries (1s backoff) and dead-letter topics `{originalTopic}.DLT` (e.g. `user.registered.DLT`).
+**Kafka JSON types:** `application.yml` maps all five event DTOs under `spring.json.type.mapping`. Each typed `@KafkaListener` method receives the correct DTO.
 
 ## Extension points
 
 | Goal | What to add |
 |------|-------------|
-| New event | DTO + `NotificationEventHandler` + `@KafkaListener` consumer |
-| New channel | `NotificationChannel` enum value + `NotificationChannelHandler` |
-| Multiple messages per event | Return multiple `NotificationPlan` from one handler |
+| New event | DTO + `NotificationService.onXxx` method + `NotificationTemplateKey` case in each channel renderer |
+| New channel | `NotificationChannel` value + `NotificationChannelHandler` bean + channel content renderer |
+| Real push | Replace `MockPushProvider` with Firebase/APNs adapter |
+| Multi-pod SSE | Redis pub/sub fan-out (not implemented) |
 
 ## Testing
 
-See [TESTING.md](./TESTING.md). Run from `notification-service`:
+Run from `notification-service`:
 
 ```powershell
 .\mvnw.cmd test
 ```
 
+See [TESTING.md](./TESTING.md) for test layers.
+
 ## Related docs
 
-- [EMAIL_SERVICE_FLOW.md](./EMAIL_SERVICE_FLOW.md) — detailed email pipeline and class responsibilities
-- [TESTING.md](./TESTING.md) — test layers and commands
+- [EMAIL_SERVICE_FLOW.md](./EMAIL_SERVICE_FLOW.md) — email channel details (partially superseded by this overview)
+- Notion refactor series — architecture before/after + LinkedIn article drafts

@@ -18,19 +18,13 @@ Spring Cloud wires CB via `spring.cloud.openfeign.circuitbreaker.enabled=true` a
 
 Bulkhead YAML alone would **not** run — same lesson as retry. It must be wired on the Feign invocation path.
 
-## Target stack (bulkhead only)
+## Target stack
 
 ```
-Bulkhead → CircuitBreaker → HTTP → FallbackFactory
+Bulkhead → Retry (GET only) → CircuitBreaker → HTTP → FallbackFactory
 ```
 
-Later, when retry is implemented (TODO):
-
-```
-Bulkhead → Retry → CircuitBreaker → HTTP → FallbackFactory
-```
-
-Bulkhead stays **outside** retry so each retry attempt competes for a concurrency slot.
+Bulkhead stays **outside** retry so one concurrency slot covers the full retry sequence (including backoff waits).
 
 ## What we will not do
 
@@ -104,7 +98,7 @@ Test profile (`application-test.yaml`): use **low** `max-concurrent-calls` (e.g.
 ### 7. Docs
 
 - Update `CIRCUIT_BREAKER.md` → rename or add section linking bulkhead + resilience roadmap.
-- Mark retry as TODO in `FEIGN_RETRY_GUIDE.md` (done).
+- Mark retry as implemented in `FEIGN_RETRY_GUIDE.md` (wired; tests pending fix).
 
 ## Dependencies
 

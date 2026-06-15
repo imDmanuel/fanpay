@@ -164,7 +164,7 @@ Content-Type: application/json
 {
   "currency": "NGN",
   "amount": 5000.00,
-  "idempotencyKey": "deposit-sender-003"
+  "idempotencyKey": "deposit-sender-011"
 }
 
 > {%
@@ -264,3 +264,76 @@ Content-Type: application/json
   "amount": 1000.00,
   "idempotencyKey": "deposit-unauth-001"
 }
+
+### ── NOTIFICATIONS ──────────────────────────────────────────────────────────
+### NOTE: Notifications are async (Kafka). Run auth + deposit/transfer steps first,
+### then wait a few seconds before listing the inbox. Check MailDev at http://localhost:1080 for emails.
+
+### 27. List Sender In-App Notifications
+# @name senderNotifications
+GET {{gateway}}/api/v1/notifications?page=0&size=20
+Authorization: Bearer {{senderAccessToken}}
+
+> {%
+  if (response.body.content && response.body.content.length > 0) {
+    client.global.set("senderNotificationId", response.body.content[0].id);
+  }
+%}
+
+### 28. List Sender Unread Notifications Only
+GET {{gateway}}/api/v1/notifications?unreadOnly=true&page=0&size=20
+Authorization: Bearer {{senderAccessToken}}
+
+### 29. List Receiver In-App Notifications
+# @name receiverNotifications
+GET {{gateway}}/api/v1/notifications?page=0&size=20
+Authorization: Bearer {{receiverAccessToken}}
+
+> {%
+  if (response.body.content && response.body.content.length > 0) {
+    client.global.set("receiverNotificationId", response.body.content[0].id);
+  }
+%}
+
+### 30. Mark Sender Notification Read
+### NOTE: Requires senderNotificationId from step 27. Skip if inbox is empty.
+PATCH {{gateway}}/api/v1/notifications/{{senderNotificationId}}/read
+Authorization: Bearer {{senderAccessToken}}
+
+### 31. Mark Receiver Notification Read
+### NOTE: Requires receiverNotificationId from step 29. Skip if inbox is empty.
+PATCH {{gateway}}/api/v1/notifications/{{receiverNotificationId}}/read
+Authorization: Bearer {{receiverAccessToken}}
+
+### 32. Register Sender Push Device Token
+POST {{gateway}}/api/v1/notifications/device-tokens
+Authorization: Bearer {{senderAccessToken}}
+Content-Type: application/json
+
+{
+  "token": "mock-device-token-sender-001",
+  "platform": "IOS"
+}
+
+### 33. Register Receiver Push Device Token
+POST {{gateway}}/api/v1/notifications/device-tokens
+Authorization: Bearer {{receiverAccessToken}}
+Content-Type: application/json
+
+{
+  "token": "mock-device-token-receiver-001",
+  "platform": "ANDROID"
+}
+
+### 34. Unregister Sender Push Device Token
+DELETE {{gateway}}/api/v1/notifications/device-tokens/mock-device-token-sender-001
+Authorization: Bearer {{senderAccessToken}}
+
+### 35. SSE Stream (Sender)
+### NOTE: SSE stays open; best tested in browser/curl, not all .http clients handle it well.
+GET {{gateway}}/api/v1/notifications/stream
+Authorization: Bearer {{senderAccessToken}}
+Accept: text/event-stream
+
+### 36. Notifications — Unauthenticated (Should Return 401)
+GET {{gateway}}/api/v1/notifications

@@ -5,7 +5,7 @@ This service now has its first test layer in place.
 ## What we test first
 
 - `event/` tests verify event-to-plan mapping.
-- `email/` tests verify template rendering and email delegation.
+- `email/`, `inapp/`, `push/` tests verify per-channel template rendering and channel delegation.
 - `core/` tests verify notification lifecycle and dispatching.
 - `NotificationServiceApplicationTests` keeps a lightweight Spring smoke test.
 

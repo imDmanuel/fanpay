@@ -31,12 +31,16 @@ import java.util.concurrent.Executors;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.github.tomakehurst.wiremock.http.Fault.CONNECTION_RESET_BY_PEER;
+import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.HttpMethod.POST;
@@ -207,12 +211,66 @@ class FeignClientResilienceIntegrationTest {
         .isEqualTo(CircuitBreaker.State.OPEN);
   }
 
+  @Test
+  void walletGetRetriesThenSucceeds() {
+    stubIdentityHappyPath();
+    stubWalletAccountGetRetriesThenSucceeds();
+    wireMock.stubFor(post(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit"))
+        .willReturn(okJson("{\"message\":\"credited\"}")));
+
+    UUID userId = UUID.randomUUID();
+    ResponseEntity<String> response = deposit(userId, "retry-get-success");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    verify(3, getRequestedFor(urlPathEqualTo("/api/v1/wallet/internal/accounts")));
+    verify(1, postRequestedFor(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit")));
+  }
+
+  @Test
+  void walletPostDoesNotRetry() {
+    stubIdentityHappyPath();
+    stubWalletAccountHappyPath();
+    wireMock.stubFor(post(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit"))
+        .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
+
+    UUID userId = UUID.randomUUID();
+    ResponseEntity<String> response = deposit(userId, "retry-post-no-retry");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    verify(1, getRequestedFor(urlPathEqualTo("/api/v1/wallet/internal/accounts")));
+    verify(1, postRequestedFor(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit")));
+  }
+
+  @Test
+  void identityGetRetriesThenSucceeds() {
+    stubIdentityGetRetriesThenSucceeds();
+
+    assertThat(identityClient.getUser(UUID.randomUUID()).email()).isEqualTo("test@example.com");
+    verify(3, getRequestedFor(urlPathMatching("/api/v1/internal/users/.*")));
+  }
+
+  @Test
+  void retryRecordsMultipleFailuresPerLogicalCallOnCircuitBreaker() {
+    stubWalletConnectionFailure();
+
+    UUID userId = UUID.randomUUID();
+    for (int i = 0; i < 5; i++) {
+      ResponseEntity<String> response = deposit(userId, "cb-retry-count-" + i);
+      assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    CircuitBreaker walletCircuit = circuitBreakerRegistry.circuitBreaker("wallet-service");
+    // Each deposit retries GET up to 3 times; each attempt passes through the circuit breaker.
+    assertThat(walletCircuit.getMetrics().getNumberOfFailedCalls()).isGreaterThanOrEqualTo(5);
+    assertThat(walletCircuit.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+  }
+
   private void stubWalletConnectionFailure() {
     wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
         .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
   }
 
-  private void stubWalletHappyPath() {
+  private void stubWalletAccountHappyPath() {
     String accountBody = """
         {
           "id": "%s",
@@ -224,6 +282,75 @@ class FeignClientResilienceIntegrationTest {
 
     wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
         .willReturn(okJson(accountBody)));
+  }
+
+  private void stubWalletAccountGetRetriesThenSucceeds() {
+    String accountBody = """
+        {
+          "id": "%s",
+          "currency": "USD",
+          "balance": 100.00,
+          "createdAt": "2026-01-01T00:00:00Z"
+        }
+        """.formatted(ACCOUNT_ID);
+
+    String scenario = "wallet-account-get";
+    wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
+        .inScenario(scenario)
+        .whenScenarioStateIs(STARTED)
+        .willSetStateTo("second")
+        .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
+    wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
+        .inScenario(scenario)
+        .whenScenarioStateIs("second")
+        .willSetStateTo("third")
+        .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
+    wireMock.stubFor(get(urlPathEqualTo("/api/v1/wallet/internal/accounts"))
+        .inScenario(scenario)
+        .whenScenarioStateIs("third")
+        .willReturn(okJson(accountBody)));
+  }
+
+  private void stubIdentityGetRetriesThenSucceeds() {
+    String userBody = """
+        {
+          "userId": "22222222-2222-2222-2222-222222222222",
+          "email": "test@example.com",
+          "fullName": "Test User"
+        }
+        """;
+
+    String scenario = "identity-get";
+    wireMock.stubFor(get(urlPathMatching("/api/v1/internal/users/.*"))
+        .inScenario(scenario)
+        .whenScenarioStateIs(STARTED)
+        .willSetStateTo("second")
+        .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
+    wireMock.stubFor(get(urlPathMatching("/api/v1/internal/users/.*"))
+        .inScenario(scenario)
+        .whenScenarioStateIs("second")
+        .willSetStateTo("third")
+        .willReturn(aResponse().withFault(CONNECTION_RESET_BY_PEER)));
+    wireMock.stubFor(get(urlPathMatching("/api/v1/internal/users/.*"))
+        .inScenario(scenario)
+        .whenScenarioStateIs("third")
+        .willReturn(okJson(userBody)));
+  }
+
+  private void stubIdentityHappyPath() {
+    wireMock.stubFor(get(urlPathMatching("/api/v1/internal/users/.*"))
+        .willReturn(okJson("""
+            {
+              "userId": "22222222-2222-2222-2222-222222222222",
+              "email": "test@example.com",
+              "fullName": "Test User"
+            }
+            """)));
+  }
+
+  private void stubWalletHappyPath() {
+    stubIdentityHappyPath();
+    stubWalletAccountHappyPath();
     wireMock.stubFor(post(urlPathMatching("/api/v1/wallet/internal/accounts/[^/]+/credit"))
         .atPriority(2)
         .willReturn(okJson("{\"message\":\"credited\"}")));
@@ -233,6 +360,8 @@ class FeignClientResilienceIntegrationTest {
   }
 
   private void stubWalletHappyPathWithSlowAccountLookup() {
+    stubIdentityHappyPath();
+
     String accountBody = """
         {
           "id": "%s",

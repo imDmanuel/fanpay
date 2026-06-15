@@ -5,22 +5,16 @@ import java.util.Currency;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fanpay.events.FanpayEventType;
+import com.fanpay.notification.content.NotificationTemplateKey;
 import com.fanpay.notification.core.Notification;
 import com.fanpay.notification.core.NotificationChannel;
 import com.fanpay.notification.core.NotificationStatus;
-import com.fanpay.events.FanpayEventType;
 import com.fanpay.notification.dto.DepositCompletedEvent;
 import com.fanpay.notification.dto.DepositFailedEvent;
 import com.fanpay.notification.dto.TransferCompletedEvent;
 import com.fanpay.notification.dto.TransferFailedEvent;
 import com.fanpay.notification.dto.UserRegisteredEvent;
-import com.fanpay.notification.email.DepositCompletedEmailTemplateData;
-import com.fanpay.notification.email.DepositFailedEmailTemplateData;
-import com.fanpay.notification.email.EmailTemplateKey;
-import com.fanpay.notification.email.TransferFailedEmailTemplateData;
-import com.fanpay.notification.email.TransferReceivedEmailTemplateData;
-import com.fanpay.notification.email.TransferSentEmailTemplateData;
-import com.fanpay.notification.email.WelcomeEmailTemplateData;
 import com.fanpay.notification.event.NotificationPlan;
 
 public final class TestFixtures {
@@ -103,9 +97,8 @@ public final class TestFixtures {
       NotificationChannel.EMAIL,
       FanpayEventType.USER_REGISTERED.eventType(),
       REFERENCE_ID,
-      EmailTemplateKey.WELCOME_EMAIL,
-      OBJECT_MAPPER.valueToTree(userRegisteredEvent()),
-      new WelcomeEmailTemplateData(EMAIL, FULL_NAME)
+      NotificationTemplateKey.WELCOME_EMAIL,
+      OBJECT_MAPPER.valueToTree(userRegisteredEvent())
     );
   }
 
@@ -115,16 +108,8 @@ public final class TestFixtures {
       NotificationChannel.EMAIL,
       FanpayEventType.DEPOSIT_COMPLETED.eventType(),
       TRANSACTION_ID.toString(),
-      EmailTemplateKey.DEPOSIT_COMPLETED_EMAIL,
-      OBJECT_MAPPER.valueToTree(depositCompletedEvent()),
-      new DepositCompletedEmailTemplateData(
-        EMAIL,
-        FULL_NAME,
-        TRANSACTION_AMOUNT,
-        CURRENCY_CODE,
-        TRANSACTION_ID,
-        USER_ID
-      )
+      NotificationTemplateKey.DEPOSIT_COMPLETED_EMAIL,
+      OBJECT_MAPPER.valueToTree(depositCompletedEvent())
     );
   }
 
@@ -134,17 +119,8 @@ public final class TestFixtures {
       NotificationChannel.EMAIL,
       FanpayEventType.DEPOSIT_FAILED.eventType(),
       TRANSACTION_ID.toString(),
-      EmailTemplateKey.DEPOSIT_FAILED_EMAIL,
-      OBJECT_MAPPER.valueToTree(depositFailedEvent()),
-      new DepositFailedEmailTemplateData(
-        EMAIL,
-        FULL_NAME,
-        TRANSACTION_AMOUNT,
-        CURRENCY_CODE,
-        TRANSACTION_ID,
-        USER_ID,
-        FAILURE_REASON
-      )
+      NotificationTemplateKey.DEPOSIT_FAILED_EMAIL,
+      OBJECT_MAPPER.valueToTree(depositFailedEvent())
     );
   }
 
@@ -154,17 +130,8 @@ public final class TestFixtures {
       NotificationChannel.EMAIL,
       FanpayEventType.TRANSFER_FAILED.eventType(),
       TRANSFER_ID.toString(),
-      EmailTemplateKey.TRANSFER_FAILED_EMAIL,
-      OBJECT_MAPPER.valueToTree(transferFailedEvent()),
-      new TransferFailedEmailTemplateData(
-        EMAIL,
-        FULL_NAME,
-        TRANSACTION_AMOUNT,
-        CURRENCY_CODE,
-        TRANSFER_ID,
-        USER_ID,
-        FAILURE_REASON
-      )
+      NotificationTemplateKey.TRANSFER_FAILED_EMAIL,
+      OBJECT_MAPPER.valueToTree(transferFailedEvent())
     );
   }
 

@@ -1,5 +1,7 @@
 package com.fanpay.notification.core;
 
 public enum NotificationChannel {
-  EMAIL
+  EMAIL,
+  IN_APP,
+  PUSH
 }

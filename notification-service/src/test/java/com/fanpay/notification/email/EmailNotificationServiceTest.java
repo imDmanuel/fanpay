@@ -1,6 +1,6 @@
 package com.fanpay.notification.email;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -9,28 +9,38 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import com.fanpay.notification.TestFixtures;
+import com.fanpay.notification.content.NotificationContent;
 import com.fanpay.notification.core.Notification;
+import com.fanpay.notification.core.NotificationChannel;
 import com.fanpay.notification.event.NotificationPlan;
 
 class EmailNotificationServiceTest {
 
   private final EmailProvider emailProvider = Mockito.mock(EmailProvider.class);
-  private final EmailTemplateRenderer emailTemplateRenderer = Mockito.mock(EmailTemplateRenderer.class);
-  private final EmailNotificationService emailNotificationService = new EmailNotificationService(emailProvider, emailTemplateRenderer);
+  private final EmailNotificationContentRenderer emailNotificationContentRenderer =
+    Mockito.mock(EmailNotificationContentRenderer.class);
+  private final EmailNotificationService emailNotificationService =
+    new EmailNotificationService(emailProvider, emailNotificationContentRenderer);
 
   @Test
   void rendersAndSendsEmailMessage() {
-    Notification notification = TestFixtures.notification(com.fanpay.notification.core.NotificationChannel.EMAIL, com.fanpay.notification.core.NotificationStatus.PROCESSING);
+    Notification notification = TestFixtures.notification(
+      NotificationChannel.EMAIL,
+      com.fanpay.notification.core.NotificationStatus.PROCESSING);
     NotificationPlan plan = TestFixtures.welcomeEmailPlan();
-    EmailMessage emailMessage = new EmailMessage(TestFixtures.EMAIL, "Welcome to Fanpay", "Hello");
+    NotificationContent content = new NotificationContent(
+      TestFixtures.EMAIL, "Welcome to Fanpay", "Hello", "/dashboard");
 
-    when(emailTemplateRenderer.render(plan)).thenReturn(emailMessage);
+    when(emailNotificationContentRenderer.render(
+      plan.templateKey(), plan.payload())).thenReturn(content);
 
     emailNotificationService.send(notification, plan);
 
     ArgumentCaptor<EmailMessage> messageCaptor = ArgumentCaptor.forClass(EmailMessage.class);
     verify(emailProvider).send(messageCaptor.capture());
-    verify(emailTemplateRenderer).render(plan);
-    org.assertj.core.api.Assertions.assertThat(messageCaptor.getValue()).isEqualTo(emailMessage);
+    verify(emailNotificationContentRenderer).render(
+      eq(plan.templateKey()), eq(plan.payload()));
+    org.assertj.core.api.Assertions.assertThat(messageCaptor.getValue())
+      .isEqualTo(new EmailMessage(TestFixtures.EMAIL, "Welcome to Fanpay", "Hello"));
   }
 }

@@ -17,8 +17,10 @@ Reference for Fanpay `transaction-service` Feign + Resilience4j setup.
   - `minimum-number-of-calls: 5`
   - `record-failure-predicate: FeignInfrastructureFailurePredicate` (4xx business errors do not trip the breaker)
 - **`FeignCircuitBreakerConfig`**: shared breaker id per client + state transition logs at INFO
-- **`FeignResilienceCapability` + `FeignResilienceConfig`**: semaphore bulkhead per Feign client (`Bulkhead → CircuitBreaker → HTTP`)
+- **`FeignResilienceCapability` + `FeignResilienceConfig`**: semaphore bulkhead + GET-only retry per Feign client
 - **`resilience4j.bulkhead.instances`**: `wallet-service` (25), `identity-service` (10); test profile uses 2 for saturation tests
+- **`resilience4j.retry.instances`**: `wallet-service`, `identity-service` — GET-only retry (wallet POST not retried); see `FEIGN_RETRY_GUIDE.md`
+- **`Retryer.NEVER_RETRY`** Feign bean — disables Feign built-in retry
 - **Integration tests**: `FeignClientResilienceIntegrationTest` (Testcontainers + WireMock)
 - **No** `@CircuitBreaker` on `TransferService` / `DepositService`
 
@@ -43,6 +45,10 @@ Manual deposit test (wallet down, fresh idempotency keys) and automated tests co
 | Identity circuit | `identityCircuitOpensWhenServiceUnavailable` |
 | Bulkhead happy path | `walletBulkheadDoesNotBreakHappyPath` |
 | Bulkhead saturation → 503 | `walletBulkheadRejectsWhenSaturated` |
+| GET retry then succeed | `walletGetRetriesThenSucceeds` — **failing** |
+| POST no retry | `walletPostDoesNotRetry` — **failing** |
+| Identity GET retry | `identityGetRetriesThenSucceeds` — **failing** |
+| CB failure count with retry | `retryRecordsMultipleFailuresPerLogicalCallOnCircuitBreaker` |
 
 Run tests (requires Docker for Testcontainers):
 
@@ -59,16 +65,18 @@ cd transaction-service
 |---------|--------|-----|
 | Circuit breaker | **Done** | This file |
 | Bulkhead | **Done** | `FEIGN_BULKHEAD_PLAN.md`, `FeignResilienceCapability` |
-| Retry | **TODO (deferred)** | `FEIGN_RETRY_GUIDE.md` — extend `FeignResilienceCapability` |
+| Retry | **Wired, tests failing** | `FEIGN_RETRY_GUIDE.md` — fallback/retry ordering issue |
 | Rate limiter / time limiter | Not planned | — |
 
 ## Call flow (Feign)
 
 ```
-Bulkhead → CircuitBreaker → HTTP → FallbackFactory (on failure)
+Bulkhead → Retry (GET only) → CircuitBreaker → HTTP → FallbackFactory (on failure)
 ```
 
-Bulkhead rejections and circuit-open calls both surface as 503 via `WalletClientFallbackFactory` / `IdentityClientFallbackFactory`.
+Bulkhead rejections surface as 503 via `FeignResilienceCapability` (`BulkheadFullException` → `ServiceUnavailableException`). Circuit-open and exhausted-retry failures surface as 503 via fallback factories.
+
+**Retry caveat:** fallback runs inside the circuit breaker handler on each attempt, so retry may not see the original `RetryableException` — see `FEIGN_RETRY_GUIDE.md`.
 
 ## Optional tuning (later)
 

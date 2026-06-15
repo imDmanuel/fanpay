@@ -193,24 +193,20 @@ This is the email channel handler.
 It:
 
 - declares that it handles `NotificationChannel.EMAIL`,
-- asks the template renderer for a ready-to-send message,
+- asks `EmailNotificationContentRenderer` for a ready-to-send message,
 - delegates sending to the email provider.
 
-### `EmailTemplateRenderer`
+### `EmailNotificationContentRenderer`
 
-File: `src/main/java/com/fanpay/notification/email/EmailTemplateRenderer.java`
+File: `src/main/java/com/fanpay/notification/email/EmailNotificationContentRenderer.java`
 
-This hides message formatting from the sender.
+Channel-specific contract for email copy. Converts `templateKey + payload` into `NotificationContent`.
 
-It converts a `NotificationPlan` into an `EmailMessage`.
+### `DefaultEmailNotificationContentRenderer`
 
-### `DefaultEmailTemplateRenderer`
+File: `src/main/java/com/fanpay/notification/email/DefaultEmailNotificationContentRenderer.java`
 
-File: `src/main/java/com/fanpay/notification/email/DefaultEmailTemplateRenderer.java`
-
-This is the first template renderer implementation.
-
-It maps `templateKey` values to email bodies. Right now it supports `WELCOME_EMAIL`.
+Maps `NotificationTemplateKey` values to full email bodies (multiline letters with transaction/transfer details).
 
 ### `EmailProvider`
 

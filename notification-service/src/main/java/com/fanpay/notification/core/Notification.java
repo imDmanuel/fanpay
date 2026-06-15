@@ -1,6 +1,7 @@
 package com.fanpay.notification.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fanpay.notification.content.NotificationTemplateKey;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -40,6 +41,20 @@ public class Notification {
   @Column(nullable = false)
   private String referenceId;
 
+  @Enumerated(EnumType.STRING)
+  private NotificationTemplateKey templateKey;
+
+  private String title;
+
+  @Column(columnDefinition = "TEXT")
+  private String body;
+
+  private String deepLink;
+
+  private Instant readAt;
+
+  private Instant expiresAt;
+
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(nullable = false, columnDefinition = "jsonb")
   private JsonNode payload;
@@ -52,4 +67,8 @@ public class Notification {
   private Instant createdAt;
 
   private Instant sentAt;
+
+  public boolean isExpired(Instant now) {
+    return expiresAt != null && now.isAfter(expiresAt);
+  }
 }

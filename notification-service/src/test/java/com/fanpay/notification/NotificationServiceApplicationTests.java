@@ -2,6 +2,7 @@ package com.fanpay.notification;
 
 import com.fanpay.notification.core.NotificationRepository;
 import com.fanpay.notification.email.EmailProvider;
+import com.fanpay.notification.push.DeviceTokenRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
@@ -27,6 +28,9 @@ class NotificationServiceApplicationTests {
 
   @MockBean
   private NotificationRepository notificationRepository;
+
+  @MockBean
+  private DeviceTokenRepository deviceTokenRepository;
 
   @MockBean
   private EmailProvider emailProvider;
